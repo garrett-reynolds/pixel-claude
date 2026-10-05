@@ -16,8 +16,8 @@ Write one row per task to the **Tasks** database. Capture only — sorting happe
 
 ## Target
 
-- Database: Tasks
 <!-- hermes-write-step:start -->
+- Database: Tasks
 - Data source (use this as the create parent): `963795ad-3ce8-4e79-a189-917e244ea5ff`
 
 **Call `watch_notion_fetch_schema` with that data source id before the first write in a conversation** to confirm `Task` is still the title property and `Inbox` is still a `Status` option. Schemas drift.
