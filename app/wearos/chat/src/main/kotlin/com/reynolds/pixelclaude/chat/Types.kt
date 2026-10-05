@@ -1,0 +1,32 @@
+package com.reynolds.pixelclaude.chat
+
+import kotlinx.coroutines.flow.Flow
+
+data class Turn(val question: String, val answer: String)
+
+sealed interface ClaudeEvent {
+    data class Text(val piece: String) : ClaudeEvent
+    data object Finished : ClaudeEvent
+}
+
+/** Cancelling the returned Flow's collection cancels the request. */
+fun interface ClaudePort {
+    fun stream(earlierTurns: List<Turn>, question: String): Flow<ClaudeEvent>
+}
+
+fun interface Clock {
+    fun nowMillis(): Long
+}
+
+sealed interface Screen {
+    data object Listening : Screen
+    data class Waiting(val question: String) : Screen
+    data class Answering(val text: String) : Screen
+    data class Answer(val text: String) : Screen
+}
+
+data class ChatState(val screen: Screen)
+
+sealed interface ChatEvent
+data class AppOpened(val startVoice: Boolean = false) : ChatEvent
+data class WordsHeard(val text: String) : ChatEvent
