@@ -7,17 +7,15 @@ Keep it current. A stale NEXT_STEPS.md is worse than none, because it is believe
 
 ## Current state
 
-Planning is done. No code yet. Every decision is on the map "Map: Pixel Watch 2 Claude chat
-app" (GitHub issue #1) and in `DECISIONS.md`. The first-build spec is GitHub issue #15,
-"Spec: Pixel Watch 2 Claude chat app (first build)".
+Tickets #16 to #20 are built on branch `feature/first-build`. The branch is not yet merged to
+`main`. The app builds and its unit tests pass on the PC. Nothing has run on the watch yet.
+The README has the build and sideload steps.
 
 ## Next
 
-1. Split the spec into build tickets with `/to-tickets`. Done when each ticket is one
-   build slice on GitHub.
-2. Build with `superpowers:subagent-driven-development`. Done when the app answers a spoken
-   Question on the watch.
-3. Run the on-watch checks: screen sleep mid-Answer, the tile start, speech input.
+1. Garrett runs the On-watch checks ticket (#21). Build, sideload over wireless ADB, then
+   check: speech input, a real Answer, the tile start, screen sleep mid-Answer.
+2. Merge `feature/first-build` to `main` once the checks pass.
 
 ## Blocked
 
