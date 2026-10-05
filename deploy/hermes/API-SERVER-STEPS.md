@@ -185,7 +185,9 @@ it):
 ```powershell
 $repo = "C:\Users\garrett.reynolds\Projects\Personal\Electronics\pixel-claude-wt\hermes-app"
 $key = ((Get-Content "$repo\config\hermes.local.properties") -match '^hermes.apiKey=' -replace '^hermes.apiKey=','')
-curl.exe -sS -N https://hermy.brainbutbetter.com/v1/chat/completions -H "Authorization: Bearer $key" -H "Content-Type: application/json" -d '{\"model\":\"hermes-agent\",\"stream\":true,\"messages\":[{\"role\":\"user\",\"content\":\"Say hi in three words.\"}]}'
+$body = "$env:TEMP\hermy-body.json"
+'{"model":"hermes-agent","stream":true,"messages":[{"role":"user","content":"Say hi in three words."}]}' | Set-Content -NoNewline -Encoding ascii $body
+curl.exe -sS -N https://hermy.brainbutbetter.com/v1/chat/completions -H "Authorization: Bearer $key" -H "Content-Type: application/json" -d "@$body"
 Remove-Variable key
 curl.exe -sS -o NUL -w "%{http_code}`n" https://hermy.brainbutbetter.com/v1/models
 ```
