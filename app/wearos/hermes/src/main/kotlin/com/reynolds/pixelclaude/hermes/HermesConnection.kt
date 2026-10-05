@@ -29,6 +29,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -39,8 +40,15 @@ import java.util.concurrent.TimeUnit
 class HermesConnection(
     private val baseUrl: String,
     private val apiKey: String,
-    private val client: OkHttpClient = defaultClient(),
+    /** Whether the watch has a network at all; tells "No network." from "Hermes unreachable." */
+    private val hasNetwork: () -> Boolean,
+    /** How long Hermes may stay silent (not even a keepalive) before the Answer is too slow. */
+    silenceTimeoutMillis: Long = SILENCE_TIMEOUT_MILLIS,
 ) : ClaudePort {
+    private val client = OkHttpClient.Builder()
+        .readTimeout(silenceTimeoutMillis, TimeUnit.MILLISECONDS)
+        .build()
+
 
     override fun stream(earlierTurns: List<Turn>, question: String): Flow<ClaudeEvent> = flow {
         // A blank or malformed address (no config file) is a server problem, not a throw.
@@ -63,25 +71,38 @@ class HermesConnection(
             var failure: ClaudeFailure? = null
             val response = try {
                 call.execute()
+            } catch (_: SocketTimeoutException) {
+                // SocketTimeoutException is an IOException, so it must be caught first. A read timeout cannot
+                // happen before the response headers arrive on a live connection, so this is a connect timeout.
+                failure = unreachable()
+                null
             } catch (_: IOException) {
-                failure = ClaudeFailure.NO_NETWORK
+                failure = unreachable()
                 null
             }
             response?.use {
                 if (!it.isSuccessful) {
-                    failure = ClaudeFailure.CLAUDE_ERROR
+                    failure = when (it.code) {
+                        401 -> ClaudeFailure.WRONG_KEY
+                        502, 503, 504 -> ClaudeFailure.HERMES_UNREACHABLE
+                        else -> ClaudeFailure.CLAUDE_ERROR
+                    }
                 } else {
                     val source = it.body.source()
                     var finished = false
                     var inNamedEvent = false
                     while (!finished && failure == null) {
+                        var silent = false
                         val line = try {
                             source.readUtf8Line()
+                        } catch (_: SocketTimeoutException) {
+                            silent = true
+                            null
                         } catch (_: IOException) {
                             null
                         }
                         if (line == null) {
-                            failure = ClaudeFailure.BROKEN_STREAM
+                            failure = if (silent) ClaudeFailure.TOO_SLOW else ClaudeFailure.BROKEN_STREAM
                         } else {
                             // A named event (`event: hermes.tool.progress`) owns the data lines up to the blank line.
                             if (line.isEmpty()) inNamedEvent = false
@@ -106,6 +127,8 @@ class HermesConnection(
             callCanceller.cancel()
         }
     }.flowOn(Dispatchers.IO)
+
+    private fun unreachable() = if (hasNetwork()) ClaudeFailure.HERMES_UNREACHABLE else ClaudeFailure.NO_NETWORK
 
     private sealed interface Step {
         /** [text] may be empty; [ends] is true when this chunk (or `[DONE]`) ends the Answer. */
@@ -176,9 +199,8 @@ class HermesConnection(
         const val SYSTEM_INSTRUCTION =
             "You answer on a smartwatch. Reply in 1 to 3 short sentences, about 50 words at most, " +
                 "in plain text with no markdown, lists or headings."
-        /** Longer than Chat logic's 20 s first-word timeout, so Chat logic owns the "too slow" rule. */
-        const val READ_TIMEOUT_SECONDS = 60L
-        private fun defaultClient() = OkHttpClient.Builder().readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
+        /** Keepalive comment lines are bytes, so they reset it; only real silence trips it. */
+        const val SILENCE_TIMEOUT_MILLIS = 30_000L
         private const val DATA_PREFIX = "data:"
         private const val EVENT_PREFIX = "event:"
         private const val DONE = "[DONE]"

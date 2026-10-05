@@ -23,7 +23,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) openApp(intent)
         setContent {
             val state by viewModel.state.collectAsState()
-            // Keeps the screen awake only while an Answer is on its way (30 s at most, set by the Chat logic).
+            // Keeps the screen awake only while an Answer is on its way (90 s at most, set by the Chat logic).
             val view = LocalView.current
             DisposableEffect(state.keepScreenOn) {
                 view.keepScreenOn = state.keepScreenOn

@@ -300,7 +300,9 @@ class ChatLogicTest {
         val cases = mapOf(
             ClaudeFailure.NO_NETWORK to ErrorReason.NO_NETWORK,
             ClaudeFailure.CLAUDE_ERROR to ErrorReason.CLAUDE_ERROR,
-            ClaudeFailure.LIMIT_REACHED to ErrorReason.LIMIT_REACHED,
+            ClaudeFailure.HERMES_UNREACHABLE to ErrorReason.HERMES_UNREACHABLE,
+            ClaudeFailure.WRONG_KEY to ErrorReason.WRONG_KEY,
+            ClaudeFailure.TOO_SLOW to ErrorReason.TOO_SLOW,
             ClaudeFailure.BROKEN_STREAM to ErrorReason.CLAUDE_ERROR,
         )
         for ((failure, reason) in cases) {
@@ -323,10 +325,10 @@ class ChatLogicTest {
     }
 
     @Test
-    fun no_first_text_within_20_seconds_shows_TOO_SLOW_and_cancels_the_request() = runTest {
+    fun no_Answer_within_90_seconds_shows_TOO_SLOW_and_cancels_the_request() = runTest {
         val f = Fixture(this)
         send(f, "Hi")
-        testScheduler.advanceTimeBy(19_900)
+        testScheduler.advanceTimeBy(89_900)
         runCurrent()
         assertEquals(Screen.Waiting("Hi"), f.screen)
         assertEquals(0, f.claude.cancelledStreams)
@@ -337,15 +339,33 @@ class ChatLogicTest {
     }
 
     @Test
-    fun a_first_text_before_20_seconds_prevents_the_timeout() = runTest {
+    fun text_arriving_does_not_lift_the_90_second_cap_and_the_partial_Answer_is_cut_off() = runTest {
         val f = Fixture(this)
         send(f, "Hi")
         testScheduler.advanceTimeBy(19_000)
         f.claude.events.send(ClaudeEvent.Text("Hello"))
         runCurrent()
-        testScheduler.advanceTimeBy(60_000)
+        testScheduler.advanceTimeBy(70_900) // 89.9 s after sending
         runCurrent()
         assertEquals(Screen.Answering("Hello"), f.screen)
+        assertEquals(0, f.claude.cancelledStreams)
+        testScheduler.advanceTimeBy(100)
+        runCurrent()
+        assertEquals(Screen.CutOff("Hello"), f.screen)
+        assertEquals(1, f.claude.cancelledStreams)
+    }
+
+    @Test
+    fun an_Answer_finishing_just_under_the_90_second_cap_is_shown_and_the_cap_does_not_fire_later() = runTest {
+        val f = Fixture(this)
+        send(f, "Hi")
+        testScheduler.advanceTimeBy(89_900)
+        f.claude.events.send(ClaudeEvent.Text("Done"))
+        f.claude.events.send(ClaudeEvent.Finished)
+        runCurrent()
+        testScheduler.advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(Screen.Answer("Done"), f.screen)
     }
 
     @Test
@@ -370,16 +390,16 @@ class ChatLogicTest {
     }
 
     @Test
-    fun a_tap_on_TOO_SLOW_retries_and_the_20_second_timeout_starts_over() = runTest {
+    fun a_tap_on_TOO_SLOW_retries_and_the_90_second_cap_starts_over() = runTest {
         val f = Fixture(this)
         send(f, "Hi")
-        testScheduler.advanceTimeBy(20_000)
+        testScheduler.advanceTimeBy(90_000)
         runCurrent()
         f.chat.onEvent(Tap)
         runCurrent()
         assertEquals(Screen.Waiting("Hi"), f.screen)
         assertEquals(listOf(emptyList<Turn>() to "Hi", emptyList<Turn>() to "Hi"), f.claude.sent)
-        testScheduler.advanceTimeBy(19_900)
+        testScheduler.advanceTimeBy(89_900)
         runCurrent()
         assertEquals(Screen.Waiting("Hi"), f.screen)
         testScheduler.advanceTimeBy(100)
@@ -401,15 +421,40 @@ class ChatLogicTest {
     }
 
     @Test
-    fun a_tap_on_LIMIT_REACHED_does_nothing() = runTest {
+    fun a_tap_on_WRONG_KEY_has_no_Retry_and_listens_like_WORDS_NOT_CAUGHT() = runTest {
         val f = Fixture(this)
         send(f, "Hi")
-        f.claude.events.send(ClaudeEvent.Failed(ClaudeFailure.LIMIT_REACHED))
+        f.claude.events.send(ClaudeEvent.Failed(ClaudeFailure.WRONG_KEY))
         runCurrent()
         f.chat.onEvent(Tap)
         runCurrent()
-        assertEquals(Screen.Error(ErrorReason.LIMIT_REACHED), f.screen)
+        assertEquals(Screen.Listening, f.screen)
         assertEquals(1, f.claude.sent.size)
+    }
+
+    @Test
+    fun a_tap_on_HERMES_UNREACHABLE_retries_the_same_Question() = runTest {
+        val f = Fixture(this)
+        send(f, "Hi")
+        f.claude.events.send(ClaudeEvent.Failed(ClaudeFailure.HERMES_UNREACHABLE))
+        runCurrent()
+        assertEquals(Screen.Error(ErrorReason.HERMES_UNREACHABLE), f.screen)
+        f.chat.onEvent(Tap)
+        runCurrent()
+        assertEquals(Screen.Waiting("Hi"), f.screen)
+        assertEquals(listOf(emptyList<Turn>() to "Hi", emptyList<Turn>() to "Hi"), f.claude.sent)
+    }
+
+    @Test
+    fun a_skill_confirmation_Answer_joins_the_history_and_goes_out_in_the_next_request() = runTest {
+        val f = Fixture(this)
+        ask(f, "Add milk to my shopping list", "Added milk to your shopping list.")
+        f.chat.onEvent(Tap)
+        send(f, "What is on it?")
+        assertEquals(
+            listOf(Turn("Add milk to my shopping list", "Added milk to your shopping list.")) to "What is on it?",
+            f.claude.sent.last(),
+        )
     }
 
     @Test
@@ -418,7 +463,7 @@ class ChatLogicTest {
         ask(f, "One", "First.")
         f.chat.onEvent(Tap)
         send(f, "Two")
-        f.claude.events.send(ClaudeEvent.Failed(ClaudeFailure.LIMIT_REACHED))
+        f.claude.events.send(ClaudeEvent.Failed(ClaudeFailure.WRONG_KEY))
         runCurrent()
         f.chat.onEvent(LongPress)
         assertEquals(Screen.Listening, f.screen)
@@ -496,29 +541,34 @@ class ChatLogicTest {
     fun the_screen_is_no_longer_kept_on_after_TOO_SLOW() = runTest {
         val f = Fixture(this)
         send(f, "Hi")
-        testScheduler.advanceTimeBy(20_000)
+        testScheduler.advanceTimeBy(90_000)
         runCurrent()
         assertEquals(Screen.Error(ErrorReason.TOO_SLOW), f.screen)
         assertEquals(false, f.keepScreenOn)
     }
 
     @Test
-    fun the_screen_is_kept_on_30_seconds_at_most_even_while_still_Answering() = runTest {
+    fun the_screen_is_kept_on_for_the_whole_wait_up_to_the_90_second_cap() = runTest {
         val f = Fixture(this)
         send(f, "Hi")
         f.claude.events.send(ClaudeEvent.Text("Long"))
         runCurrent()
-        testScheduler.advanceTimeBy(29_900)
+        for (elapsed in listOf(29_900L, 30_000L, 59_900L)) {
+            testScheduler.advanceTimeBy(elapsed - testScheduler.currentTime)
+            runCurrent()
+            assertEquals(true, f.keepScreenOn, "at $elapsed ms")
+        }
+        testScheduler.advanceTimeBy(89_900 - testScheduler.currentTime)
         runCurrent()
         assertEquals(true, f.keepScreenOn)
         testScheduler.advanceTimeBy(100)
         runCurrent()
-        assertEquals(Screen.Answering("Long"), f.screen)
+        assertEquals(Screen.CutOff("Long"), f.screen)
         assertEquals(false, f.keepScreenOn)
     }
 
     @Test
-    fun a_second_Question_mid_stream_keeps_the_screen_on_and_restarts_the_30_seconds() = runTest {
+    fun a_second_Question_mid_stream_keeps_the_screen_on_and_restarts_the_90_seconds() = runTest {
         val f = Fixture(this)
         send(f, "Q1")
         f.claude.events.send(ClaudeEvent.Text("Old"))
@@ -528,7 +578,7 @@ class ChatLogicTest {
         f.claude.events.send(ClaudeEvent.Text("New"))
         runCurrent()
         assertEquals(true, f.keepScreenOn)
-        testScheduler.advanceTimeBy(29_900)
+        testScheduler.advanceTimeBy(89_900)
         runCurrent()
         assertEquals(true, f.keepScreenOn)
         testScheduler.advanceTimeBy(100)
@@ -639,7 +689,7 @@ class ChatLogicTest {
         val f = Fixture(this)
         send(f, "Hi")
         f.chat.onEvent(AppHidden)
-        testScheduler.advanceTimeBy(20_000)
+        testScheduler.advanceTimeBy(90_000)
         runCurrent()
         f.chat.onEvent(AppOpened(startVoice = true))
         f.chat.onEvent(AppShown)

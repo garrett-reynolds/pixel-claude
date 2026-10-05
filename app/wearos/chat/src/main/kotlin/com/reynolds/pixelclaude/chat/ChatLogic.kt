@@ -12,9 +12,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-private const val FIRST_TEXT_TIMEOUT_MILLIS = 20_000L
+/** One cap on the whole wait, from sending a Question to the end of its Answer. */
+private const val TOTAL_CAP_MILLIS = 90_000L
 private const val CHAT_IDLE_END_MILLIS = 15 * 60 * 1000L
-private const val KEEP_SCREEN_ON_CAP_MILLIS = 30_000L
 
 class ChatLogic(
     private val claude: ClaudePort,
@@ -74,9 +74,10 @@ class ChatLogic(
             is Screen.Answer -> show(Screen.Listening)
             is Screen.CutOff -> retry()
             is Screen.Error -> when (screen.reason) {
-                ErrorReason.WORDS_NOT_CAUGHT -> show(Screen.Listening)
-                ErrorReason.LIMIT_REACHED -> Unit
-                ErrorReason.NO_NETWORK, ErrorReason.CLAUDE_ERROR, ErrorReason.TOO_SLOW -> retry()
+                // No Retry on this screen: a tap does what it does on "Words not caught." and listens.
+                ErrorReason.WORDS_NOT_CAUGHT, ErrorReason.WRONG_KEY -> show(Screen.Listening)
+                ErrorReason.NO_NETWORK, ErrorReason.HERMES_UNREACHABLE, ErrorReason.CLAUDE_ERROR,
+                ErrorReason.TOO_SLOW -> retry()
             }
             else -> Unit
         }
@@ -117,29 +118,23 @@ class ChatLogic(
         streamJob?.cancel()
         streamJob = scope.launch {
             val thisJob = coroutineContext.job
-            val screenOnCap = launch {
-                delay(KEEP_SCREEN_ON_CAP_MILLIS)
-                keepScreenOn(false)
-            }
-            val firstTextTimeout = launch {
-                delay(FIRST_TEXT_TIMEOUT_MILLIS)
-                endStream(Screen.Error(ErrorReason.TOO_SLOW))
+            var answer = ""
+            val totalCap = launch {
+                delay(TOTAL_CAP_MILLIS)
+                endStream(failureScreen(ClaudeFailure.TOO_SLOW, answer))
                 thisJob.cancel()
             }
-            var answer = ""
             var ended = false
             try {
                 claude.stream(earlierTurns, question).collect { claudeEvent ->
                     when (claudeEvent) {
                         is ClaudeEvent.Text -> {
-                            firstTextTimeout.cancel()
                             answer += claudeEvent.piece
                             show(Screen.Answering(answer))
                         }
                         ClaudeEvent.Finished -> {
                             ended = true
-                            firstTextTimeout.cancel()
-                            screenOnCap.cancel()
+                            totalCap.cancel()
                             if (answer.isBlank()) {
                                 // An empty Answer never joins the Chat: the API rejects empty turns.
                                 endStream(Screen.Error(ErrorReason.CLAUDE_ERROR))
@@ -150,8 +145,7 @@ class ChatLogic(
                         }
                         is ClaudeEvent.Failed -> {
                             ended = true
-                            firstTextTimeout.cancel()
-                            screenOnCap.cancel()
+                            totalCap.cancel()
                             endStream(failureScreen(claudeEvent.reason, answer))
                         }
                     }
@@ -161,8 +155,7 @@ class ChatLogic(
             } catch (_: Throwable) {
                 // A port that breaks its contract by throwing still ends the stream.
             } finally {
-                firstTextTimeout.cancel()
-                screenOnCap.cancel()
+                totalCap.cancel()
             }
             // Thrown, or completed with no Finished/Failed: end it so the screen is released.
             // A superseded or timed-out stream is cancelled, so it never gets here.
@@ -176,7 +169,9 @@ class ChatLogic(
         else -> Screen.Error(
             when (reason) {
                 ClaudeFailure.NO_NETWORK -> ErrorReason.NO_NETWORK
-                ClaudeFailure.LIMIT_REACHED -> ErrorReason.LIMIT_REACHED
+                ClaudeFailure.HERMES_UNREACHABLE -> ErrorReason.HERMES_UNREACHABLE
+                ClaudeFailure.WRONG_KEY -> ErrorReason.WRONG_KEY
+                ClaudeFailure.TOO_SLOW -> ErrorReason.TOO_SLOW
                 ClaudeFailure.CLAUDE_ERROR, ClaudeFailure.BROKEN_STREAM -> ErrorReason.CLAUDE_ERROR
             },
         )

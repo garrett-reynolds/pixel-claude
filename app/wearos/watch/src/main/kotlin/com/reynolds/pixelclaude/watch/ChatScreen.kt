@@ -109,9 +109,10 @@ private fun ErrorScreen(reason: ErrorReason, modifier: Modifier = Modifier) {
     val (line, hint) = when (reason) {
         ErrorReason.NO_NETWORK -> "No network." to "Tap to retry"
         ErrorReason.WORDS_NOT_CAUGHT -> "Words not caught." to "Tap to retry"
+        ErrorReason.HERMES_UNREACHABLE -> "Hermes unreachable." to "Tap to retry"
+        ErrorReason.WRONG_KEY -> "Wrong Hermes key." to null
         ErrorReason.CLAUDE_ERROR -> "Claude error." to "Tap to retry"
-        ErrorReason.TOO_SLOW -> "Claude took too long." to "Tap to retry"
-        ErrorReason.LIMIT_REACHED -> "Monthly limit reached." to null
+        ErrorReason.TOO_SLOW -> "Took too long." to "Tap to retry"
     }
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

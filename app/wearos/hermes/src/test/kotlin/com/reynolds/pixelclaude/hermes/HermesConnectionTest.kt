@@ -23,7 +23,9 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.net.ServerSocket
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 class HermesConnectionTest {
     private lateinit var server: MockWebServer
@@ -53,7 +55,8 @@ class HermesConnectionTest {
         MockResponse.Builder().addHeader("content-type", "text/event-stream").body(body).build()
     )
 
-    private fun connection() = HermesConnection(server.url("/").toString().trimEnd('/'), "test-key")
+    private fun connection(hasNetwork: Boolean = true, silenceTimeoutMillis: Long = 30_000L) =
+        HermesConnection(server.url("/").toString().trimEnd('/'), "test-key", { hasNetwork }, silenceTimeoutMillis)
 
     private fun events() = runBlocking { connection().stream(emptyList(), "hi").toList() }
 
@@ -144,7 +147,7 @@ class HermesConnectionTest {
     @Test
     fun blankOrInvalidAddressIsOneClaudeErrorNotAThrow() {
         for (address in listOf("", "not a url")) {
-            val events = runBlocking { HermesConnection(address, "k").stream(emptyList(), "hi").toList() }
+            val events = runBlocking { HermesConnection(address, "k", { true }).stream(emptyList(), "hi").toList() }
             assertEquals(failed(ClaudeFailure.CLAUDE_ERROR), events, "address '$address'")
         }
     }
@@ -158,18 +161,79 @@ class HermesConnectionTest {
     }
 
     @Test
-    fun unreachableHostIsNoNetwork() {
-        val dead = connection()
+    fun connectFailureWithoutNetworkIsNoNetwork() {
+        val dead = connection(hasNetwork = false)
         server.close() // the port now refuses connections
         val events = runBlocking { dead.stream(emptyList(), "hi").toList() }
         assertEquals(failed(ClaudeFailure.NO_NETWORK), events)
     }
 
     @Test
-    fun nonSuccessStatusesAreClaudeError() {
-        for (code in listOf(400, 401, 429, 500, 502)) {
+    fun connectFailureWithNetworkIsHermesUnreachable() {
+        val dead = connection(hasNetwork = true)
+        server.close()
+        val events = runBlocking { dead.stream(emptyList(), "hi").toList() }
+        assertEquals(failed(ClaudeFailure.HERMES_UNREACHABLE), events)
+    }
+
+    private fun assertStatusMapsTo(expected: ClaudeFailure, vararg codes: Int) {
+        for (code in codes) {
             server.enqueue(MockResponse.Builder().code(code).body("""{"error": {"message": "nope"}}""").build())
-            assertEquals(failed(ClaudeFailure.CLAUDE_ERROR), events(), "status $code")
+            assertEquals(failed(expected), events(), "status $code")
+        }
+    }
+
+    @Test
+    fun status401IsWrongKey() = assertStatusMapsTo(ClaudeFailure.WRONG_KEY, 401)
+
+    @Test
+    fun statuses502503504AreHermesUnreachable() =
+        assertStatusMapsTo(ClaudeFailure.HERMES_UNREACHABLE, 502, 503, 504)
+
+    @Test
+    fun otherNonSuccessStatusesAreClaudeError() = assertStatusMapsTo(ClaudeFailure.CLAUDE_ERROR, 400, 429, 500)
+
+    @Test
+    fun silenceLongerThanTheTimeoutIsTooSlow() {
+        server.enqueue(
+            MockResponse.Builder()
+                .addHeader("content-type", "text/event-stream")
+                .body(normalStream())
+                .bodyDelay(5, TimeUnit.SECONDS) // headers arrive, then nothing
+                .build()
+        )
+        val events = runBlocking {
+            withTimeout(4_000) { connection(silenceTimeoutMillis = 300).stream(emptyList(), "hi").toList() }
+        }
+        assertEquals(failed(ClaudeFailure.TOO_SLOW), events)
+    }
+
+    @Test
+    fun keepalivesKeepASlowAnswerAliveWhileSilenceKillsIt() {
+        // A hand-rolled server: MockWebServer cannot pause between body writes. A keepalive every 200 ms keeps
+        // the whole Answer going for over a second against a 600 ms silence timeout, though no single gap is long.
+        val answer = chunk("Hello") + chunk(", watch") + chunk(null, "stop") + "data: [DONE]\n\n"
+        ServerSocket(0).use { listener ->
+            val serving = thread {
+                listener.accept().use { socket ->
+                    socket.getInputStream().bufferedReader().readLine() // the request line; the rest is ignored
+                    val out = socket.getOutputStream()
+                    out.write("HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n".toByteArray())
+                    repeat(6) {
+                        out.write(": keepalive\n\n".toByteArray())
+                        out.flush()
+                        Thread.sleep(200)
+                    }
+                    out.write(answer.toByteArray())
+                    out.flush()
+                }
+            }
+            val connection = HermesConnection("http://localhost:${listener.localPort}", "k", { true }, 600)
+            val started = System.nanoTime()
+            val events = runBlocking { connection.stream(emptyList(), "hi").toList() }
+            serving.join()
+            assertEquals(helloThenFinished, events)
+            assertTrue(System.nanoTime() - started > TimeUnit.MILLISECONDS.toNanos(1_000))
         }
     }
 
@@ -230,10 +294,5 @@ class HermesConnectionTest {
         withTimeout(3_000) { collector.cancelAndJoin() }
         assertTrue(collector.isCancelled)
         assertTrue(System.nanoTime() - started < TimeUnit.SECONDS.toNanos(3))
-    }
-
-    @Test
-    fun defaultClientWaitsLongerThanChatLogicsFirstWordTimeout() {
-        assertTrue(HermesConnection.READ_TIMEOUT_SECONDS > 20)
     }
 }

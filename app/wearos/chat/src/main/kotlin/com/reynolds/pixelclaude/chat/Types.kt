@@ -11,7 +11,7 @@ sealed interface ClaudeEvent {
     data class Failed(val reason: ClaudeFailure) : ClaudeEvent
 }
 
-enum class ClaudeFailure { NO_NETWORK, CLAUDE_ERROR, LIMIT_REACHED, BROKEN_STREAM }
+enum class ClaudeFailure { NO_NETWORK, HERMES_UNREACHABLE, WRONG_KEY, CLAUDE_ERROR, TOO_SLOW, BROKEN_STREAM }
 
 /**
  * The connection to Claude. Contract for [stream]: it never throws for network or API
@@ -36,9 +36,9 @@ sealed interface Screen {
     data class CutOff(val text: String) : Screen
 }
 
-enum class ErrorReason { NO_NETWORK, WORDS_NOT_CAUGHT, CLAUDE_ERROR, TOO_SLOW, LIMIT_REACHED }
+enum class ErrorReason { NO_NETWORK, WORDS_NOT_CAUGHT, HERMES_UNREACHABLE, WRONG_KEY, CLAUDE_ERROR, TOO_SLOW }
 
-/** [keepScreenOn] is true from sending a Question until its Answer ends or fails, 30 s at most. */
+/** [keepScreenOn] is true from sending a Question until its Answer ends or fails, 90 s at most. */
 data class ChatState(val screen: Screen, val keepScreenOn: Boolean = false)
 
 sealed interface ChatEvent
