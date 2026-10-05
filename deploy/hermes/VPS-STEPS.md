@@ -209,8 +209,11 @@ step 1 backup.
 
 ## 7. Disable the bundled `notion` skill and require approval for agent skill writes
 
-Hermes ships a `notion` skill that uses the same `NOTION_API_KEY` and could reach the whole
-workspace through `curl`. Turn it off so the plugin is the only Notion path. The config key
+Hermes ships a `notion` skill that uses the same `NOTION_API_KEY` through `curl`, so it needs
+the terminal tool. Watch requests have no terminal, so on the watch it can only fail, and
+Claude might pick it over the plugin. Turn it off so the plugin is the only Notion path. (The
+token only sees the two shared databases, read and insert, so this is not a workspace-wide
+risk. See DECISIONS.md, 2026-10-05.) The config key
 is `skills.disabled`, a list of skill names (read at `agent/skill_utils.py:286` and
 `hermes_cli/skills_config.py:35`; the bundled skill's name is `notion`,
 `skills/productivity/notion/SKILL.md` line 2).
