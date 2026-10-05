@@ -113,7 +113,7 @@ git-ignored config file, and appends the key to the VPS `.env`. Nothing prints t
 $repo = "C:\Users\garrett.reynolds\Projects\Personal\Electronics\pixel-claude-wt\hermes-app"
 $key = (& "C:\Program Files\Git\usr\bin\openssl.exe" rand -hex 32).Trim()
 "hermes.baseUrl=https://hermy.brainbutbetter.com`nhermes.apiKey=$key`n" | Set-Content -NoNewline -Encoding ascii "$repo\config\hermes.local.properties"
-$key | ssh ubuntu@158.69.214.54 'grep -q "^API_SERVER_" ~/.hermes/.env && echo "API_SERVER lines already exist, stopping" && exit 1; read -r k; k=$(printf %s "$k" | tr -d "\r"); printf "API_SERVER_ENABLED=true\nAPI_SERVER_HOST=127.0.0.1\nAPI_SERVER_PORT=8642\nAPI_SERVER_KEY=%s\n" "$k" >> ~/.hermes/.env; echo appended'
+$key | ssh ubuntu@158.69.214.54 'f=~/.hermes/.env; grep -q ^API_SERVER_ $f && echo STOP-already-set && exit 1; read -r k; k=$(echo $k | tr -dc 0-9a-f); [ ${#k} -eq 64 ] || { echo STOP-bad-key; exit 1; }; echo API_SERVER_ENABLED=true >> $f; echo API_SERVER_HOST=127.0.0.1 >> $f; echo API_SERVER_PORT=8642 >> $f; echo API_SERVER_KEY=$k >> $f; echo appended'
 Remove-Variable key
 git -C $repo check-ignore config/hermes.local.properties
 ```
