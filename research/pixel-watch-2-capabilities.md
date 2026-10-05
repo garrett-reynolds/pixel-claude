@@ -4,14 +4,16 @@ Date: 2026-10-04
 
 ## Summary
 
-The Pixel Watch 2 received Wear OS 6 (Android 16, API 36) in October 2025 and later builds; Google's published guarantee is software updates "until at least October 2026", which is now. On-watch speech input is documented via the system `RecognizerIntent` activity (`ACTION_RECOGNIZE_SPEECH`), with `SpeechRecognizer` and on-device APIs available from API 31, but whether they work offline on this watch can only be confirmed on the device. A third-party app can reach the internet directly over Wi-Fi when the phone is unavailable, and normally proxied through the phone over Bluetooth when it is connected; `ConnectivityManager.requestNetwork` with `TRANSPORT_WIFI` is the documented way to force Wi-Fi for high bandwidth. The current toolchain is Android Studio Rabbit 1 (2026.2.1), Kotlin 2.4.20, `androidx.wear.compose` 1.7.0; Play requires Wear OS apps to target API 35+, and sideloading uses Wireless debugging with `adb pair` / `adb connect`.
+The Pixel Watch 2 is on Wear OS 7 (based on Android 17), rolled out in the June 2026 update and carried on in the September 2026 build CP3A.260905.002.E1 (rollout facts from secondary sources; confirm on the watch). Google's published guarantee is software updates "until at least October 2026", which is now. On-watch speech input is documented via the system `RecognizerIntent` activity (`ACTION_RECOGNIZE_SPEECH`), with `SpeechRecognizer` and on-device APIs available from API 31, but whether they work offline on this watch can only be confirmed on the device. A third-party app can reach the internet directly over Wi-Fi when the phone is unavailable, and normally proxied through the phone over Bluetooth when it is connected; `ConnectivityManager.requestNetwork` with `TRANSPORT_WIFI` is the documented way to force Wi-Fi for high bandwidth. The current toolchain is Android Studio Rabbit 1 (2026.2.1), Kotlin 2.4.20, `androidx.wear.compose` 1.7.0; Play requires Wear OS apps to target API 35+, and sideloading uses Wireless debugging with `adb pair` / `adb connect`.
 
 ## 1. Wear OS version on Pixel Watch 2
 
 - Wear OS 6 is based on Android 16, API level 36 ([Wear OS 6 behavior changes](https://developer.android.com/training/wearables/versions/6/changes); accessed 2026-10-04).
 - Pixel Watch 2 got Wear OS 6 in the October 2025 update, build BP3A.250905.014.W3, both Wi-Fi/Bluetooth and LTE models ([9to5Google, 2025-10-08](https://9to5google.com/2025/10/08/pixel-watch-wear-os-6-update/); secondary source, not a Google page).
 - December 2025 update was labelled Wear OS 6.1 (build BP4A.251205.005.W7) for Pixel Watch 2, 3, 4 ([9to5Google, 2025-12-09](https://9to5google.com/2025/12/09/pixel-watch-december-2025-update/); secondary).
-- Latest found: September 2026 update, Pixel Watch 2 build CP3A.260905.002.E1; that article does not state the Wear OS version name ([9to5Google, 2026-09-15](https://9to5google.com/2026/09/15/pixel-watch-september-2026-update/); secondary).
+- Wear OS 7 is based on Android 17; it ships with Compose for Wear OS 1.6, Wear Widgets, Live Updates and AppFunctions, and a Wear OS 7 emulator is available ([Android Developers Blog, "What's New in Wear OS 7", 2026-05-19](https://android-developers.googleblog.com/2026/05/whats-new-wear-os-7.html)).
+- Google rolled out Wear OS 7 (build CP2A.260603.001) to Pixel Watch 2, 3 and 4, both Bluetooth/Wi-Fi and LTE models, in June 2026 ([9to5Google, 2026-06-16](https://9to5google.com/2026/06/16/wear-os-7-pixel-watch/); secondary, via search summary). Google's consumer announcement is [blog.google, Google I/O 2026 Wear OS 7](https://blog.google/products-and-platforms/platforms/wear-os/google-io-2026-wear-os/) (not fetched).
+- Latest found: September 2026 update, Pixel Watch 2 build CP3A.260905.002.E1, described as Wear OS 7-based and released 2026-09-05 ([9to5Google, 2026-09-15](https://9to5google.com/2026/09/15/pixel-watch-september-2026-update/); [jetstream.blog](https://jetstream.blog/?p=224180); both secondary). No Google page found that names the version for this build.
 - Update support: "at least 3 years from when your device first became available on the Google Store in the US"; for Pixel Watch 2 (launched October 2023) the guaranteed end date is October 2026 ([Google Pixel Watch software update policy](https://support.google.com/product-documentation/answer/12799779?hl=en); accessed 2026-10-04). The 9to5Google September 2026 article does not mention end of support.
 - Precedent: the original Pixel Watch did not get Wear OS 6 after its guarantee ended ([9to5Google, 2025-10-27](https://9to5google.com/2025/10/27/pixel-watch-october-update/); secondary, via search snippet).
 - Check on the watch: Settings > System > About > Versions (per the Google Pixel Watch help search snippet, [source](https://support.google.com/product-documentation/answer/12799779?hl=en); accessed 2026-10-04).
@@ -23,7 +25,7 @@ Documented:
 - Same page: Voice Actions and Assistant App Actions are not supported on Wear OS except in China (2024-11-12).
 - `RecognizerIntent` docs: launching can throw `ActivityNotFoundException` if no recognizer activity exists, so guard it ([RecognizerIntent reference](https://developer.android.com/reference/android/speech/RecognizerIntent); accessed 2026-10-04).
 - `EXTRA_PREFER_OFFLINE` is a boolean hint that the recognizer should prefer offline recognition when available (same reference; accessed 2026-10-04). It is a preference only; the fetch did not confirm its API level, so that is Not verified.
-- `SpeechRecognizer`: `createSpeechRecognizer`, `isRecognitionAvailable`; `createOnDeviceSpeechRecognizer` and `isOnDeviceRecognitionAvailable` are API 31+; `RECORD_AUDIO` runtime permission required ([SpeechRecognizer reference](https://developer.android.com/reference/android/speech/SpeechRecognizer); accessed 2026-10-04). The watch is API 36, so the API level is satisfied.
+- `SpeechRecognizer`: `createSpeechRecognizer`, `isRecognitionAvailable`; `createOnDeviceSpeechRecognizer` and `isOnDeviceRecognitionAvailable` are API 31+; `RECORD_AUDIO` runtime permission required ([SpeechRecognizer reference](https://developer.android.com/reference/android/speech/SpeechRecognizer); accessed 2026-10-04). The watch is at least API 36 (Wear OS 6; Wear OS 7 is Android 17, whose API level was not verified here), so the API 31 requirement is met.
 
 Only confirmable on the real device:
 - Whether a recognizer activity (for `RecognizerIntent`) and a recognition service (for `SpeechRecognizer`) are present and working on this Pixel Watch 2 build.
@@ -74,7 +76,7 @@ Only confirmable on the real device:
 - Whether on-device/offline recognition works (`isOnDeviceRecognitionAvailable`, language pack, `EXTRA_PREFER_OFFLINE` effect).
 - Wear text input (RemoteInput / keyboard) voice options; no fetchable Wear text-input page found.
 - `EXTRA_PREFER_OFFLINE` API level (fetch was non-specific).
-- Exact Wear OS version label currently on the watch (latest known: Wear OS 6.1 Dec 2025; Sept 2026 build CP3A.260905.002.E1 unlabelled). Pixel Watch build and version facts came from secondary sources (9to5Google), not Google pages.
+- Exact Wear OS version label currently on the watch (secondary sources say Wear OS 7 since June 2026, Sept 2026 build CP3A.260905.002.E1; Android 17 API level not verified). Pixel Watch build and version facts came from secondary sources (9to5Google), not Google pages.
 - Behaviour with phone disconnected, Wi-Fi radio power, Wi-Fi reconnect behaviour.
 - Kotlin 2.4.20 / Android Studio Rabbit 1 / AGP compatibility.
 - Whether Google extends Pixel Watch 2 support past October 2026.
@@ -90,6 +92,10 @@ Only confirmable on the real device:
 - https://9to5google.com/2025/12/09/pixel-watch-december-2025-update/ (2025-12-09, secondary)
 - https://9to5google.com/2025/10/27/pixel-watch-october-update/ (2025-10-27, secondary)
 - https://9to5google.com/2026/09/15/pixel-watch-september-2026-update/ (2026-09-15, secondary)
+- https://android-developers.googleblog.com/2026/05/whats-new-wear-os-7.html (2026-05-19)
+- https://9to5google.com/2026/06/16/wear-os-7-pixel-watch/ (2026-06-16, secondary)
+- https://jetstream.blog/?p=224180 (Sept 2026, secondary)
+- https://developer.android.com/studio (Rabbit 1 2026.2.1, dated 2026-04-28; re-checked 2026-10-04)
 - https://developer.android.com/training/wearables/user-input/voice (2024-11-12)
 - https://developer.android.com/reference/android/speech/RecognizerIntent (accessed 2026-10-04)
 - https://developer.android.com/reference/android/speech/SpeechRecognizer (accessed 2026-10-04)
