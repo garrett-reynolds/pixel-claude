@@ -39,13 +39,22 @@ fun ChatScreen(screen: Screen, onEvent: (ChatEvent) -> Unit, claimRecognizerLaun
             when (screen) {
                 Screen.Listening -> ListeningScreen(onEvent, claimRecognizerLaunch)
                 is Screen.Waiting -> CenteredLine("Thinking…", Modifier.chatGestures(onEvent))
-                is Screen.Answering -> ScrollableText(screen.text, Modifier.chatGestures(onEvent))
-                is Screen.Answer -> ScrollableText(screen.text, Modifier.chatGestures(onEvent))
-                is Screen.CutOff -> ScrollableText("${screen.text} (cut off)", Modifier.chatGestures(onEvent))
+                // One call site, so the list (scroll position, a press in progress) survives
+                // Answering turning into Answer or CutOff.
+                is Screen.Answering, is Screen.Answer, is Screen.CutOff ->
+                    ScrollableText(answerText(screen), Modifier.chatGestures(onEvent))
                 is Screen.Error -> ErrorScreen(screen.reason, Modifier.chatGestures(onEvent))
             }
         }
     }
+}
+
+/** The text shown for a streaming, finished or cut-off Answer. */
+private fun answerText(screen: Screen): String = when (screen) {
+    is Screen.Answering -> screen.text
+    is Screen.Answer -> screen.text
+    is Screen.CutOff -> "${screen.text} (cut off)"
+    else -> ""
 }
 
 private const val LONG_PRESS_MILLIS = 1_000L
