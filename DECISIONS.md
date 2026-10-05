@@ -158,3 +158,14 @@ Watch requests have no terminal (`platform_toolsets.api_server` is skills, web, 
 Check-in and Tasks databases with read and insert only, so the skill was never a whole-workspace
 risk. To use Notion from the Hermes CLI later (it has a terminal), take `notion` out of
 `skills.disabled`.
+
+## 2026-10-05 Short-reply rule lives on the VPS, not in the watch app
+
+On the watch, "new task, water the plants" got follow-up questions and no Notion row. Hermes
+appends a client system message after its own prompt and skill index, so the app's "reply in 1 to
+3 short sentences" rule outranked the skills: 4 of 4 task requests with it failed, 3 of 3 without
+it worked. Hermes also shows only the first 57 characters of each skill description, so the task
+skill fired 1 time in 3 even without the app rule. The app now sends no system message.
+`platform_hints.api_server.append` on the VPS holds the short-reply rule and names the skill to load
+for "new task" and "add to my log". Laptop and watch tests then passed: tasks, check-ins, short
+answers, Follow-ups.

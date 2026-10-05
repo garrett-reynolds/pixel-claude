@@ -18,12 +18,15 @@ Both branches are pushed to GitHub as a backup.
 
 `VPS-STEPS.md` is done (2026-10-05): the Notion plugin and both skills work on the VPS. A check-in and a task were logged through the public address, and a bad Notion token gives `Not saved: Notion error.`
 
+On-watch checks (2026-10-05), new `hermes-app` build installed: a normal Question, a Follow-up, a check-in, a Follow-up check-in and a new task all pass. The app no longer sends a system message; the short-reply rule and skill routing are in `platform_hints.api_server` on the VPS (`API-SERVER-STEPS.md` step 3).
+
 ## Next
 
-1. Paste the skill edits from `deploy/hermes/claude-ai-edits/` into claude.ai.
-2. #41: the watch must show only the text after the last tool call. Skill wording did not stop Claude narrating its schema check, so the fix is in the app (`hermes-app`).
-3. On-watch checks for #35 to #38, one at a time; close each ticket when it passes.
-4. #40: regenerate the README and docs, then merge both branches to `main` and push.
+1. Remaining on-watch checks, one at a time: Hermes stopped gives `Hermes unreachable.` (#36); wrong key gives `Wrong Hermes key.` (#36, needs a build with a bad key); a bad Notion token gives `Not saved: Notion error.` (#37). Then close #35 to #38.
+2. Delete the test rows in Notion. Tasks: Water the plants (2), Renew the library books, Book a haircut, Email Sam about the quote, Buy dog food. Quick Check-in: apple, glass of water, and protein bar and a coffee if those were only tests.
+3. Paste the skill edits from `deploy/hermes/claude-ai-edits/` into claude.ai.
+4. #41: the watch must show only the text after the last tool call. Skill wording did not stop Claude narrating its schema check, so the fix is in the app (`hermes-app`).
+5. #40: regenerate the README and docs, then merge both branches to `main` and push.
 
 ## Blocked
 
