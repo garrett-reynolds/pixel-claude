@@ -16,10 +16,15 @@ class ChatLogicTest {
 
     private class FakeClaude : ClaudePort {
         val sent = mutableListOf<Pair<List<Turn>, String>>()
-        val events = Channel<ClaudeEvent>(Channel.UNLIMITED)
+        /** Events for the next stream to start; a stream that has started keeps its own channel. */
+        var events = Channel<ClaudeEvent>(Channel.UNLIMITED)
+            private set
+        private var handedOut = false
 
         override fun stream(earlierTurns: List<Turn>, question: String): Flow<ClaudeEvent> {
             sent += earlierTurns to question
+            if (handedOut) events = Channel(Channel.UNLIMITED)
+            handedOut = true
             // Like a real connection, the stream ends after Finished.
             return events.receiveAsFlow().transformWhile { emit(it); it != ClaudeEvent.Finished }
         }
@@ -144,6 +149,7 @@ class ChatLogicTest {
         ask(f, "Q1", "A1")
         f.chat.onEvent(Tap)
         f.chat.onEvent(WordsHeard("Q2"))
+        runCurrent()
         f.claude.events.send(ClaudeEvent.Text("Par"))
         runCurrent()
         assertEquals(Screen.Answering("Par"), f.screen)
@@ -226,5 +232,23 @@ class ChatLogicTest {
         testScheduler.advanceTimeBy(10 * 60_000L)
         ask(f, "Q3", "A3")
         assertEquals(listOf(Turn("Q1", "A1"), Turn("Q2", "A2")) to "Q3", f.claude.sent.last())
+    }
+
+    @Test
+    fun a_second_Question_during_Answering_stops_the_first_stream_changing_the_screen() = runTest {
+        val f = Fixture(this)
+        f.chat.onEvent(AppOpened())
+        f.chat.onEvent(WordsHeard("Q1"))
+        f.claude.events.send(ClaudeEvent.Text("Old"))
+        runCurrent()
+        assertEquals(Screen.Answering("Old"), f.screen)
+
+        val firstStream = f.claude.events
+        f.chat.onEvent(WordsHeard("Q2"))
+        runCurrent()
+        firstStream.send(ClaudeEvent.Text(" late"))
+        firstStream.send(ClaudeEvent.Finished)
+        runCurrent()
+        assertEquals(Screen.Waiting("Q2"), f.screen)
     }
 }

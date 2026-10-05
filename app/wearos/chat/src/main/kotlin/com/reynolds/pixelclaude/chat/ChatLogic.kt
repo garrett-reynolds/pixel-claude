@@ -49,6 +49,7 @@ class ChatLogic(
         lastQuestionAtMillis = now
         val earlierTurns = turns.toList()
         show(Screen.Waiting(question))
+        streamJob?.cancel()
         streamJob = scope.launch {
             var answer = ""
             claude.stream(earlierTurns, question).collect { claudeEvent ->

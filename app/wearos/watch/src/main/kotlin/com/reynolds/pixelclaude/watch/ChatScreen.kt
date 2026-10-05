@@ -40,9 +40,9 @@ fun ChatScreen(screen: Screen, onEvent: (ChatEvent) -> Unit) {
         AppScaffold {
             when (screen) {
                 Screen.Listening -> ListeningScreen(onEvent)
-                is Screen.Waiting -> CenteredLine("Thinking…")
-                is Screen.Answering -> ScrollableText(screen.text)
-                is Screen.Answer -> ScrollableText(screen.text)
+                is Screen.Waiting -> CenteredLine("Thinking…", Modifier.chatGestures(onEvent))
+                is Screen.Answering -> ScrollableText(screen.text, Modifier.chatGestures(onEvent))
+                is Screen.Answer -> ScrollableText(screen.text, Modifier.chatGestures(onEvent))
             }
         }
     }
