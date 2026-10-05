@@ -3,22 +3,21 @@ package com.reynolds.pixelclaude.watch
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.wear.compose.material3.MaterialTheme
-import androidx.wear.compose.material3.Text
+import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import com.reynolds.pixelclaude.chat.AppOpened
 
 class MainActivity : ComponentActivity() {
+    private val viewModel: ChatViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Only on first creation: a configuration change must not restart the Chat.
+        if (savedInstanceState == null) viewModel.onEvent(AppOpened())
         setContent {
-            MaterialTheme {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Pixel Claude")
-                }
-            }
+            val state by viewModel.state.collectAsState()
+            ChatScreen(screen = state.screen, onEvent = viewModel::onEvent)
         }
     }
 }
