@@ -170,6 +170,25 @@ def test_logged_at_is_toronto_time(fake, created_utc, expected):
     assert result["logged_at"] == expected
 
 
+def test_time_zone_failure_after_write_keeps_the_page_id(fake, monkeypatch):
+    class NoTzData(KeyError):  # stands in for zoneinfo.ZoneInfoNotFoundError
+        pass
+
+    def broken_zone_info(name):
+        raise NoTzData(name)
+
+    monkeypatch.setattr(watch_notion, "ZoneInfo", broken_zone_info)
+    _, create_page = handlers_for(fake)
+
+    raw = create_page({"data_source_id": QUICK_CHECKIN, "properties": PROPS})
+
+    result = json.loads(raw)
+    assert "error" not in result
+    assert result["id"] == "page-123"
+    assert result["logged_at"] is None
+    assert len(fake.requests) == 1
+
+
 @pytest.mark.parametrize("status", [400, 401, 404, 429, 500, 503])
 def test_notion_error_status_becomes_tool_error(fake, status):
     fake.next_reply = (status, {"object": "error", "message": "Something went wrong"})
@@ -253,33 +272,46 @@ def test_register_adds_two_tools_under_one_toolset():
 
 # --- Hermes copy of notion-quick-checkin-intake -----------------------------
 
-SKILL = Path(__file__).resolve().parents[1] / "skills" / "productivity" / "notion-quick-checkin-intake" / "SKILL.md"
+SKILL_DIR = Path(__file__).resolve().parents[1] / "skills" / "productivity"
+# (skill folder, data source id, trigger phrase, marked write-step pairs)
+SKILLS = [
+    ("notion-quick-checkin-intake", QUICK_CHECKIN, "add to my log", 1),
+    ("notion-tasks-intake", TASKS, "new task", 2),
+]
+SKILL_IDS = [name for name, *_ in SKILLS]
 
 
-def test_skill_has_one_marked_write_step_using_plugin_tools():
-    text = SKILL.read_text(encoding="utf-8")
+def skill_text(name):
+    return (SKILL_DIR / name / "SKILL.md").read_text(encoding="utf-8")
 
-    assert text.count("<!-- hermes-write-step:start -->") == 1
-    assert text.count("<!-- hermes-write-step:end -->") == 1
+
+@pytest.mark.parametrize("name, data_source_id, trigger, pairs", SKILLS, ids=SKILL_IDS)
+def test_skill_has_marked_write_steps_using_plugin_tools(name, data_source_id, trigger, pairs):
+    text = skill_text(name)
+
+    assert text.count("<!-- hermes-write-step:start -->") == pairs
+    assert text.count("<!-- hermes-write-step:end -->") == pairs
     start = text.index("<!-- hermes-write-step:start -->")
-    end = text.index("<!-- hermes-write-step:end -->")
+    end = text.rindex("<!-- hermes-write-step:end -->")
     marked = text[start:end]
-    assert QUICK_CHECKIN in marked
+    assert data_source_id in marked
     assert "watch_notion_fetch_schema" in marked and "watch_notion_create_page" in marked
     assert "collection://" not in text
     assert "notion-create-pages" not in text and "notion-fetch" not in text
 
 
-def test_skill_description_is_trigger_first_and_within_limits():
-    line = next(l for l in SKILL.read_text(encoding="utf-8").splitlines() if l.startswith("description:"))
+@pytest.mark.parametrize("name, data_source_id, trigger, pairs", SKILLS, ids=SKILL_IDS)
+def test_skill_description_is_trigger_first_and_within_limits(name, data_source_id, trigger, pairs):
+    line = next(l for l in skill_text(name).splitlines() if l.startswith("description:"))
     description = line[len("description:"):].strip().strip('"')
 
-    assert "add to my log" in description[:55]
+    assert trigger in description[:55]
     assert len(description) <= 1024
 
 
-def test_skill_failure_line_is_fixed():
-    text = SKILL.read_text(encoding="utf-8")
+@pytest.mark.parametrize("name, data_source_id, trigger, pairs", SKILLS, ids=SKILL_IDS)
+def test_skill_failure_line_is_fixed(name, data_source_id, trigger, pairs):
+    text = skill_text(name)
 
     assert "> Not saved: Notion error." in text
     assert "Write failed" not in text

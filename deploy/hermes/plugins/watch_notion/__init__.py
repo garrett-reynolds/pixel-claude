@@ -15,6 +15,11 @@ Plugin API relied on (Hermes v0.21.3 source; re-check against v0.21.5 at deploy)
   - Error body shape is ``{"error": "<message>"}``. tools/registry.py:999-1002
 
 Only the standard library is used, so the plugin needs nothing from the Hermes venv.
+
+The token is read straight from ``os.environ`` (``NOTION_API_KEY``). That is right for a
+single-profile install such as the VPS. Under Hermes profile multiplexing, secrets come from
+``set_secret_scope`` and ``os.environ`` is not reloaded (gateway/run.py:1567-1574), so a
+multi-profile host would need Hermes's ``get_secret`` here instead.
 """
 
 from __future__ import annotations
@@ -194,7 +199,8 @@ def make_handlers(client: NotionClient) -> tuple[Callable[..., str], Callable[..
         created_time = page.get("created_time")
         try:
             logged_at = format_logged_at(created_time) if created_time else None
-        except (ValueError, TypeError):
+        except Exception:  # noqa: BLE001 - the row is already written; never turn that into an error
+            # e.g. ZoneInfoNotFoundError (a KeyError) on a host without tz data.
             logged_at = None
         return _result({"id": page.get("id"), "url": page.get("url"), "logged_at": logged_at})
 
