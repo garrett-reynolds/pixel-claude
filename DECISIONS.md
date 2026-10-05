@@ -55,3 +55,14 @@ The app adds no spend limit of its own. The USD $10 (about CAD $14) monthly limi
 Console workspace is the only cap. Ruled out: a daily Question count in the app (extra build
 work for one user with short Answers, and one more way to get blocked). What the user sees when
 the cap is hit is decided with the error screen. Detail: GitHub issue #9.
+
+## 2026-10-04 Error screen: one screen, one reason line, tap to Retry
+
+When an Answer can't arrive, the app shows one error screen with a short reason line: no
+network, words not caught, Claude error or too slow (no first word in 20 s), or monthly limit
+reached. Tap = Retry: resends the same Question (or reopens the mic if no words were caught);
+does nothing when the limit is reached. Long-press is still New chat. The heard Question is
+kept for Retry; a failed turn is not added to the Chat. A cut-off Answer keeps its partial
+text, marked "(cut off)"; tap retries the full Question. No automatic retry. Ruled out: one
+generic "something went wrong" message (gives no hint what to fix) and automatic retry (extra
+logic, hides what is happening). Detail: GitHub issue #12.

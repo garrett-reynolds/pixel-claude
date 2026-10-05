@@ -31,3 +31,9 @@ _Avoid_: response, reply, completion
 
 The wearer's action that ends the current Chat and starts an empty one.
 _Avoid_: reset, clear
+
+## Retry
+
+Sending the same Question again after it failed to get an Answer. Not a Follow-up: the failed
+turn never joined the Chat.
+_Avoid_: resend, try again
