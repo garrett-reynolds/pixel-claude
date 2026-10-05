@@ -148,3 +148,13 @@ to plant a skill that Hermes on Telegram (which has a terminal) would run. Set
 `skills.write_approval: true` and `skills.guard_agent_created: true`; staged writes wait for Gaz on
 Telegram or the CLI. Root-owning the whole skills tree was the alternative; rejected because it
 blocks skill creation on Telegram entirely.
+
+## 2026-10-05 Built-in Hermes `notion` skill stays off
+
+Hermes ships a `notion` skill that calls the Notion API with `curl`, so it needs the terminal tool.
+Watch requests have no terminal (`platform_toolsets.api_server` is skills, web, `watch_notion`,
+`no_mcp`), so on the watch that skill can only fail, and Claude might pick it over the
+`watch_notion` plugin. Set `skills.disabled: [notion]`. The Notion token is limited to the Quick
+Check-in and Tasks databases with read and insert only, so the skill was never a whole-workspace
+risk. To use Notion from the Hermes CLI later (it has a terminal), take `notion` out of
+`skills.disabled`.
