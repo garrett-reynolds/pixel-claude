@@ -209,14 +209,39 @@ class HermesConnectionTest {
     }
 
     @Test
-    fun keepalivesKeepASlowAnswerAliveWhileSilenceKillsIt() {
+    fun headersHeldBackLongerThanTheTimeoutIsTooSlow() {
+        server.enqueue(
+            MockResponse.Builder()
+                .addHeader("content-type", "text/event-stream")
+                .body(normalStream())
+                .headersDelay(5, TimeUnit.SECONDS)
+                .build()
+        )
+        val events = runBlocking {
+            withTimeout(4_000) { connection(silenceTimeoutMillis = 300).stream(emptyList(), "hi").toList() }
+        }
+        assertEquals(failed(ClaudeFailure.TOO_SLOW), events)
+    }
+
+    @Test
+    fun keepalivesKeepASlowAnswerAlive() {
         // A hand-rolled server: MockWebServer cannot pause between body writes. A keepalive every 200 ms keeps
         // the whole Answer going for over a second against a 600 ms silence timeout, though no single gap is long.
         val answer = chunk("Hello") + chunk(", watch") + chunk(null, "stop") + "data: [DONE]\n\n"
         ServerSocket(0).use { listener ->
             val serving = thread {
                 listener.accept().use { socket ->
-                    socket.getInputStream().bufferedReader().readLine() // the request line; the rest is ignored
+                    // Read the whole request (headers and body) first, so closing the socket cannot reset the reply.
+                    val input = socket.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+                    var contentLength = 0
+                    while (true) {
+                        val header = input.readLine()
+                        if (header.isNullOrEmpty()) break
+                        if (header.startsWith("content-length:", ignoreCase = true)) {
+                            contentLength = header.substringAfter(':').trim().toInt()
+                        }
+                    }
+                    input.skip(contentLength.toLong())
                     val out = socket.getOutputStream()
                     out.write("HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n".toByteArray())
                     repeat(6) {

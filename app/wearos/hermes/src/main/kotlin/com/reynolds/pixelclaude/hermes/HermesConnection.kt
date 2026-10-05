@@ -25,6 +25,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.Call
+import okhttp3.Connection
+import okhttp3.EventListener
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -49,7 +52,6 @@ class HermesConnection(
         .readTimeout(silenceTimeoutMillis, TimeUnit.MILLISECONDS)
         .build()
 
-
     override fun stream(earlierTurns: List<Turn>, question: String): Flow<ClaudeEvent> = flow {
         // A blank or malformed address (no config file) is a server problem, not a throw.
         val request = buildRequest(earlierTurns, question)
@@ -57,7 +59,16 @@ class HermesConnection(
             emit(ClaudeEvent.Failed(ClaudeFailure.CLAUDE_ERROR))
             return@flow
         }
-        val call = client.newCall(request)
+        // Tells a timeout while connecting (unreachable) from one after connecting (too slow).
+        var connected = false
+        val call = client.newBuilder()
+            .eventListener(object : EventListener() {
+                override fun connectionAcquired(call: Call, connection: Connection) {
+                    connected = true
+                }
+            })
+            .build()
+            .newCall(request)
         coroutineScope {
             // The reads below block, so cancel the call itself to unblock them the moment the collector is
             // cancelled. (Job.invokeOnCompletion would only fire once the blocked read had already returned.)
@@ -72,9 +83,9 @@ class HermesConnection(
             val response = try {
                 call.execute()
             } catch (_: SocketTimeoutException) {
-                // SocketTimeoutException is an IOException, so it must be caught first. A read timeout cannot
-                // happen before the response headers arrive on a live connection, so this is a connect timeout.
-                failure = unreachable()
+                // An IOException subclass, so it must be caught first. Once connected, the read timeout also
+                // covers waiting for the response headers: that is Hermes being slow, not unreachable.
+                failure = if (connected) ClaudeFailure.TOO_SLOW else unreachable()
                 null
             } catch (_: IOException) {
                 failure = unreachable()
