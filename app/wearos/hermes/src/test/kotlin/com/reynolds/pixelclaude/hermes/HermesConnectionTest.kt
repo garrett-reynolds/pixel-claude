@@ -87,9 +87,9 @@ class HermesConnectionTest {
         val pairs = body["messages"]!!.jsonArray.map {
             it.jsonObject["role"]!!.jsonPrimitive.content to it.jsonObject["content"]!!.jsonPrimitive.content
         }
+        // No system message: Hermes appends it after the skills, so it overrides them.
         assertEquals(
             listOf(
-                "system" to HermesConnection.SYSTEM_INSTRUCTION,
                 "user" to "first question", "assistant" to "first answer",
                 "user" to "second question", "assistant" to "second answer",
                 "user" to "new question",

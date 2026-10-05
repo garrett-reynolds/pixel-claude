@@ -184,8 +184,9 @@ class HermesConnection(
         val body = buildJsonObject {
             put("model", MODEL)
             put("stream", true)
+            // No system message. Hermes appends one after its skill index, where it outranks the
+            // skills; the short-reply rule lives in platform_hints.api_server on the VPS instead.
             put("messages", buildJsonArray {
-                add(message("system", SYSTEM_INSTRUCTION))
                 for (turn in earlierTurns) {
                     add(message("user", turn.question))
                     add(message("assistant", turn.answer))
@@ -208,9 +209,6 @@ class HermesConnection(
     companion object {
         /** What GET /v1/models returns by default (gateway/platforms/api_server.py:1323-1331, :2295). */
         const val MODEL = "hermes-agent"
-        const val SYSTEM_INSTRUCTION =
-            "You answer on a smartwatch. Reply in 1 to 3 short sentences, about 50 words at most, " +
-                "in plain text with no markdown, lists or headings."
         /** Keepalive comment lines are bytes, so they reset it; only real silence trips it. */
         const val SILENCE_TIMEOUT_MILLIS = 30_000L
         private const val DATA_PREFIX = "data:"
