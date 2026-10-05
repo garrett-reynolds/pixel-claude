@@ -7,15 +7,14 @@ Keep it current. A stale NEXT_STEPS.md is worse than none, because it is believe
 
 ## Current state
 
-Tickets #16 to #20 are built on branch `feature/first-build`. The branch is not yet merged to
-`main`. The app builds and its unit tests pass on the PC. Nothing has run on the watch yet.
-The README has the build and sideload steps.
+Tickets #16 to #20 are built and merged to `main`. The app builds and its unit tests pass on
+the PC. Nothing has run on the watch yet. The README has the build and sideload steps.
 
 ## Next
 
 1. Garrett runs the On-watch checks ticket (#21). Build, sideload over wireless ADB, then
    check: speech input, a real Answer, the tile start, screen sleep mid-Answer.
-2. Merge `feature/first-build` to `main` once the checks pass.
+2. File each problem the checks find as a GitHub issue.
 
 ## Blocked
 
