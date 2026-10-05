@@ -491,10 +491,10 @@ Expect JSON whose reply text is like `Logged: banana, 3:14pm.`, and a new Quick 
 the check-in case, so `$KEY` is still set.
 
 ```bash
-curl -sS http://127.0.0.1:8642/v1/chat/completions   -H "Authorization: Bearer $KEY" -H "Content-Type: application/json"   -d '{"model":"hermes-agent","messages":[{"role":"user","content":"new task, test from the VPS"}]}'
+curl -sS http://127.0.0.1:8642/v1/chat/completions   -H "Authorization: Bearer $KEY" -H "Content-Type: application/json"   -d '{"model":"hermes-agent","messages":[{"role":"user","content":"new task, call the dentist about the crown"}]}'
 ```
 
-Expect JSON whose reply text is `Task added to Inbox: Test from the VPS` (the skill may
+Expect JSON whose reply text ends `Task added to Inbox: Call the dentist about the crown` (the skill may
 capitalise the first letter, but the line starts `Task added to Inbox:`), and in Notion a
 new row in **Tasks** with `Task` = that title, `Status` = Inbox, and no Tag, Size, Group,
 Project, Due or Snooze. This is also the check on `Status`: the skill reads from the schema
