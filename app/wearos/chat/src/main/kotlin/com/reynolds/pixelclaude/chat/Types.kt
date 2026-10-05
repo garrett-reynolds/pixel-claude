@@ -30,3 +30,5 @@ data class ChatState(val screen: Screen)
 sealed interface ChatEvent
 data class AppOpened(val startVoice: Boolean = false) : ChatEvent
 data class WordsHeard(val text: String) : ChatEvent
+data object Tap : ChatEvent
+data object LongPress : ChatEvent

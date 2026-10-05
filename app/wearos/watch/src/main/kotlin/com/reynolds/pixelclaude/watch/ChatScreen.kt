@@ -5,6 +5,9 @@ import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,7 +19,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.AppScaffold
@@ -24,7 +29,9 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import com.reynolds.pixelclaude.chat.ChatEvent
+import com.reynolds.pixelclaude.chat.LongPress
 import com.reynolds.pixelclaude.chat.Screen
+import com.reynolds.pixelclaude.chat.Tap
 import com.reynolds.pixelclaude.chat.WordsHeard
 
 @Composable
@@ -40,6 +47,27 @@ fun ChatScreen(screen: Screen, onEvent: (ChatEvent) -> Unit) {
         }
     }
 }
+
+private const val LONG_PRESS_MILLIS = 1_000L
+
+/**
+ * Tap sends [Tap]; holding for about one second sends [LongPress]. Touches that something
+ * else consumes (list scrolling) cancel the gesture, and the crown never reaches here.
+ */
+private fun Modifier.chatGestures(onEvent: (ChatEvent) -> Unit): Modifier =
+    pointerInput(onEvent) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            // Box the result so a null means "still held after the timeout", not "cancelled".
+            val released = withTimeoutOrNull(LONG_PRESS_MILLIS) { listOf(waitForUpOrCancellation()) }
+            if (released == null) {
+                onEvent(LongPress)
+                waitForUpOrCancellation()
+            } else if (released.single() != null) {
+                onEvent(Tap)
+            }
+        }
+    }
 
 /** Launches the system speech recognizer once per entry into Listening. */
 @Composable
@@ -69,16 +97,16 @@ private fun ListeningScreen(onEvent: (ChatEvent) -> Unit) {
 }
 
 @Composable
-private fun CenteredLine(text: String) {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+private fun CenteredLine(text: String, modifier: Modifier = Modifier) {
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Text(text, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
-private fun ScrollableText(text: String) {
+private fun ScrollableText(text: String, modifier: Modifier = Modifier) {
     val listState = rememberTransformingLazyColumnState()
-    ScreenScaffold(scrollState = listState) { contentPadding ->
+    ScreenScaffold(scrollState = listState, modifier = modifier) { contentPadding ->
         TransformingLazyColumn(state = listState, contentPadding = contentPadding) {
             item { Text(text, modifier = Modifier.fillMaxWidth()) }
         }
