@@ -7,10 +7,12 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 private const val FIRST_TEXT_TIMEOUT_MILLIS = 20_000L
 private const val CHAT_IDLE_END_MILLIS = 15 * 60 * 1000L
+private const val KEEP_SCREEN_ON_CAP_MILLIS = 30_000L
 
 class ChatLogic(
     private val claude: ClaudePort,
@@ -26,10 +28,31 @@ class ChatLogic(
     private var streamJob: Job? = null
     /** The Question on screen or last sent, with the turns it was sent with, for Retry. */
     private var sentQuestion: Pair<String, List<Turn>>? = null
+    private var hidden = false
+    /** A stream ended (Answer, Error or CutOff) while hidden and has not been on view since. */
+    private var unseenEnd = false
 
     fun onEvent(event: ChatEvent) {
         when (event) {
-            is AppOpened -> show(Screen.Listening)
+            is AppOpened -> {
+                hidden = false
+                if (!isStreaming() && !(unseenEnd && isChatOpen())) {
+                    unseenEnd = false
+                    show(Screen.Listening)
+                }
+            }
+            AppShown -> {
+                hidden = false
+                if (!isStreaming() && unseenEnd && !isChatOpen()) {
+                    unseenEnd = false
+                    show(Screen.Listening)
+                }
+            }
+            AppHidden -> {
+                // Whatever was on view until now has been seen.
+                hidden = true
+                unseenEnd = false
+            }
             is WordsHeard ->
                 if (event.text.isBlank()) show(Screen.Error(ErrorReason.WORDS_NOT_CAUGHT)) else ask(event.text)
             Tap -> onTap()
@@ -39,6 +62,14 @@ class ChatLogic(
                 else -> Unit
             }
         }
+    }
+
+    private fun isStreaming() = _state.value.screen.let { it is Screen.Waiting || it is Screen.Answering }
+
+    /** Under 15 minutes since the last Question. */
+    private fun isChatOpen(): Boolean {
+        val last = lastQuestionAtMillis ?: return false
+        return clock.nowMillis() - last < CHAT_IDLE_END_MILLIS
     }
 
     private fun onTap() {
@@ -60,14 +91,13 @@ class ChatLogic(
         streamJob = null
         sentQuestion = null
         turns.clear()
+        keepScreenOn(false)
         show(Screen.Listening)
     }
 
     private fun ask(question: String) {
-        val now = clock.nowMillis()
-        val last = lastQuestionAtMillis
-        if (last != null && now - last >= CHAT_IDLE_END_MILLIS) turns.clear()
-        lastQuestionAtMillis = now
+        if (!isChatOpen()) turns.clear()
+        lastQuestionAtMillis = clock.nowMillis()
         send(question, turns.toList())
     }
 
@@ -81,12 +111,17 @@ class ChatLogic(
     private fun send(question: String, earlierTurns: List<Turn>) {
         sentQuestion = question to earlierTurns
         show(Screen.Waiting(question))
+        keepScreenOn(true)
         streamJob?.cancel()
         streamJob = scope.launch {
             val thisJob = coroutineContext.job
+            val screenOnCap = launch {
+                delay(KEEP_SCREEN_ON_CAP_MILLIS)
+                keepScreenOn(false)
+            }
             val firstTextTimeout = launch {
                 delay(FIRST_TEXT_TIMEOUT_MILLIS)
-                show(Screen.Error(ErrorReason.TOO_SLOW))
+                endStream(Screen.Error(ErrorReason.TOO_SLOW))
                 thisJob.cancel()
             }
             var answer = ""
@@ -99,14 +134,21 @@ class ChatLogic(
                             show(Screen.Answering(answer))
                         }
                         ClaudeEvent.Finished -> {
+                            firstTextTimeout.cancel()
+                            screenOnCap.cancel()
                             turns += Turn(question, answer)
-                            show(Screen.Answer(answer))
+                            endStream(Screen.Answer(answer))
                         }
-                        is ClaudeEvent.Failed -> show(failureScreen(claudeEvent.reason, answer))
+                        is ClaudeEvent.Failed -> {
+                            firstTextTimeout.cancel()
+                            screenOnCap.cancel()
+                            endStream(failureScreen(claudeEvent.reason, answer))
+                        }
                     }
                 }
             } finally {
                 firstTextTimeout.cancel()
+                screenOnCap.cancel()
             }
         }
     }
@@ -123,7 +165,18 @@ class ChatLogic(
         )
     }
 
+    /** Shows how the stream ended; an end that lands while hidden waits to be seen. */
+    private fun endStream(screen: Screen) {
+        keepScreenOn(false)
+        unseenEnd = hidden
+        show(screen)
+    }
+
     private fun show(screen: Screen) {
-        _state.value = ChatState(screen)
+        _state.update { it.copy(screen = screen) }
+    }
+
+    private fun keepScreenOn(on: Boolean) {
+        _state.update { it.copy(keepScreenOn = on) }
     }
 }

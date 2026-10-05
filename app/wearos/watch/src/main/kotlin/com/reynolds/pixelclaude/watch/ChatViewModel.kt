@@ -2,6 +2,8 @@ package com.reynolds.pixelclaude.watch
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.reynolds.pixelclaude.chat.AppHidden
+import com.reynolds.pixelclaude.chat.AppShown
 import com.reynolds.pixelclaude.chat.ChatEvent
 import com.reynolds.pixelclaude.chat.ChatLogic
 import com.reynolds.pixelclaude.chat.ChatState
@@ -26,7 +28,10 @@ class ChatViewModel : ViewModel() {
      */
     private var recognizerLaunched = false
 
-    /** Returns true once per Listening screen; any Chat event (words heard, tap, ...) re-arms it. */
+    /**
+     * Returns true once per Listening screen; any Chat event (words heard, tap, ...) re-arms it,
+     * except AppHidden/AppShown: the recognizer itself hides and re-shows the app.
+     */
     fun claimRecognizerLaunch(): Boolean {
         if (recognizerLaunched) return false
         recognizerLaunched = true
@@ -34,7 +39,7 @@ class ChatViewModel : ViewModel() {
     }
 
     fun onEvent(event: ChatEvent) {
-        recognizerLaunched = false
+        if (event != AppHidden && event != AppShown) recognizerLaunched = false
         chat.onEvent(event)
     }
 }

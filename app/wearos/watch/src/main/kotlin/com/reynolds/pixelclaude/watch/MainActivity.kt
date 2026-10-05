@@ -5,9 +5,13 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalView
+import com.reynolds.pixelclaude.chat.AppHidden
 import com.reynolds.pixelclaude.chat.AppOpened
+import com.reynolds.pixelclaude.chat.AppShown
 
 class MainActivity : ComponentActivity() {
     private val viewModel: ChatViewModel by viewModels()
@@ -18,12 +22,30 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) openApp(intent)
         setContent {
             val state by viewModel.state.collectAsState()
+            // Keeps the screen awake only while an Answer is on its way (30 s at most, set by the Chat logic).
+            val view = LocalView.current
+            DisposableEffect(state.keepScreenOn) {
+                view.keepScreenOn = state.keepScreenOn
+                onDispose { view.keepScreenOn = false }
+            }
             ChatScreen(
                 screen = state.screen,
                 onEvent = viewModel::onEvent,
                 claimRecognizerLaunch = viewModel::claimRecognizerLaunch,
             )
         }
+    }
+
+    /** Back on view (also right after onCreate and on screen wake): an unseen end may wait. */
+    override fun onStart() {
+        super.onStart()
+        viewModel.onEvent(AppShown)
+    }
+
+    /** Out of view (screen off, another app, the speech recognizer): the stream carries on. */
+    override fun onStop() {
+        viewModel.onEvent(AppHidden)
+        super.onStop()
     }
 
     /** The tile (or adb) re-launching the running activity: open again, never reset the Chat. */
@@ -33,7 +55,7 @@ class MainActivity : ComponentActivity() {
         openApp(intent)
     }
 
-    /** Fast start (extra set) and the app icon (no extra) both go to Listening; turns are kept. */
+    /** Fast start (extra set) and the app icon (no extra) show an unseen end, else Listening; turns are kept. */
     private fun openApp(intent: Intent?) {
         viewModel.onEvent(AppOpened(startVoice = intent?.getBooleanExtra(EXTRA_START_VOICE, false) == true))
     }

@@ -34,10 +34,16 @@ sealed interface Screen {
 
 enum class ErrorReason { NO_NETWORK, WORDS_NOT_CAUGHT, CLAUDE_ERROR, TOO_SLOW, LIMIT_REACHED }
 
-data class ChatState(val screen: Screen)
+/** [keepScreenOn] is true from sending a Question until its Answer ends or fails, 30 s at most. */
+data class ChatState(val screen: Screen, val keepScreenOn: Boolean = false)
 
 sealed interface ChatEvent
+/** An open action (tile or app icon): keep a streaming Answer, else show an unseen end of the open Chat, else listen. */
 data class AppOpened(val startVoice: Boolean = false) : ChatEvent
 data class WordsHeard(val text: String) : ChatEvent
 data object Tap : ChatEvent
 data object LongPress : ChatEvent
+/** The app went out of view (lifecycle onStop). Nothing is cancelled. */
+data object AppHidden : ChatEvent
+/** The app came back into view (lifecycle onStart, e.g. screen wake): stays put, except an unseen end of a Chat 15 minutes idle goes to Listening. */
+data object AppShown : ChatEvent

@@ -461,4 +461,250 @@ class ChatLogicTest {
         runCurrent()
         assertEquals(1, f.claude.sent.size)
     }
+
+    // ---- Screen on, screen sleep and reopen ----
+
+    private val Fixture.keepScreenOn get() = chat.state.value.keepScreenOn
+
+    @Test
+    fun the_screen_is_kept_on_from_send_until_the_Answer_ends() = runTest {
+        val f = Fixture(this)
+        assertEquals(false, f.keepScreenOn)
+        send(f, "Hi")
+        assertEquals(true, f.keepScreenOn)
+        f.claude.events.send(ClaudeEvent.Text("Hello"))
+        runCurrent()
+        assertEquals(true, f.keepScreenOn)
+        f.claude.events.send(ClaudeEvent.Finished)
+        runCurrent()
+        assertEquals(false, f.keepScreenOn)
+    }
+
+    @Test
+    fun the_screen_is_no_longer_kept_on_after_a_failure() = runTest {
+        for (afterText in listOf(false, true)) {
+            val f = Fixture(this)
+            send(f, "Hi")
+            if (afterText) f.claude.events.send(ClaudeEvent.Text("Part"))
+            f.claude.events.send(ClaudeEvent.Failed(ClaudeFailure.NO_NETWORK))
+            runCurrent()
+            assertEquals(false, f.keepScreenOn)
+        }
+    }
+
+    @Test
+    fun the_screen_is_no_longer_kept_on_after_TOO_SLOW() = runTest {
+        val f = Fixture(this)
+        send(f, "Hi")
+        testScheduler.advanceTimeBy(20_000)
+        runCurrent()
+        assertEquals(Screen.Error(ErrorReason.TOO_SLOW), f.screen)
+        assertEquals(false, f.keepScreenOn)
+    }
+
+    @Test
+    fun the_screen_is_kept_on_30_seconds_at_most_even_while_still_Answering() = runTest {
+        val f = Fixture(this)
+        send(f, "Hi")
+        f.claude.events.send(ClaudeEvent.Text("Long"))
+        runCurrent()
+        testScheduler.advanceTimeBy(29_900)
+        runCurrent()
+        assertEquals(true, f.keepScreenOn)
+        testScheduler.advanceTimeBy(100)
+        runCurrent()
+        assertEquals(Screen.Answering("Long"), f.screen)
+        assertEquals(false, f.keepScreenOn)
+    }
+
+    @Test
+    fun a_second_Question_mid_stream_keeps_the_screen_on_and_restarts_the_30_seconds() = runTest {
+        val f = Fixture(this)
+        send(f, "Q1")
+        f.claude.events.send(ClaudeEvent.Text("Old"))
+        runCurrent()
+        testScheduler.advanceTimeBy(20_000)
+        send(f, "Q2")
+        f.claude.events.send(ClaudeEvent.Text("New"))
+        runCurrent()
+        assertEquals(true, f.keepScreenOn)
+        testScheduler.advanceTimeBy(29_900)
+        runCurrent()
+        assertEquals(true, f.keepScreenOn)
+        testScheduler.advanceTimeBy(100)
+        runCurrent()
+        assertEquals(false, f.keepScreenOn)
+    }
+
+    @Test
+    fun a_New_chat_mid_stream_stops_keeping_the_screen_on() = runTest {
+        val f = Fixture(this)
+        send(f, "Hi")
+        f.claude.events.send(ClaudeEvent.Text("Hel"))
+        runCurrent()
+        f.chat.onEvent(LongPress)
+        runCurrent()
+        assertEquals(false, f.keepScreenOn)
+    }
+
+    @Test
+    fun a_Retry_keeps_the_screen_on_again() = runTest {
+        val f = Fixture(this)
+        send(f, "Hi")
+        f.claude.events.send(ClaudeEvent.Failed(ClaudeFailure.NO_NETWORK))
+        runCurrent()
+        f.chat.onEvent(Tap)
+        runCurrent()
+        assertEquals(Screen.Waiting("Hi"), f.screen)
+        assertEquals(true, f.keepScreenOn)
+    }
+
+    @Test
+    fun opening_mid_stream_keeps_showing_the_Answer_and_does_not_cancel_it() = runTest {
+        for (open in listOf(AppOpened(startVoice = true), AppOpened(), AppShown)) {
+            val f = Fixture(this)
+            send(f, "Hi")
+            f.chat.onEvent(AppHidden)
+            f.chat.onEvent(open)
+            runCurrent()
+            assertEquals(Screen.Waiting("Hi"), f.screen)
+            f.claude.events.send(ClaudeEvent.Text("Hel"))
+            runCurrent()
+            f.chat.onEvent(AppHidden)
+            f.chat.onEvent(open)
+            runCurrent()
+            assertEquals(Screen.Answering("Hel"), f.screen)
+            f.claude.events.send(ClaudeEvent.Text("lo."))
+            f.claude.events.send(ClaudeEvent.Finished)
+            runCurrent()
+            assertEquals(Screen.Answer("Hello."), f.screen)
+            assertEquals(0, f.claude.cancelledStreams)
+        }
+    }
+
+    @Test
+    fun hiding_the_app_does_not_cancel_the_stream_and_the_Answer_is_kept() = runTest {
+        val f = Fixture(this)
+        send(f, "Q1")
+        f.chat.onEvent(AppHidden)
+        f.claude.events.send(ClaudeEvent.Text("A1"))
+        f.claude.events.send(ClaudeEvent.Finished)
+        runCurrent()
+        assertEquals(0, f.claude.cancelledStreams)
+        assertEquals(Screen.Answer("A1"), f.screen)
+    }
+
+    /** Sends [question], hides the app, then lets the Answer finish while hidden. */
+    private fun TestScope.answerWhileHidden(f: Fixture, question: String, answer: String) {
+        send(f, question)
+        f.chat.onEvent(AppHidden)
+        f.claude.events.trySend(ClaudeEvent.Text(answer))
+        f.claude.events.trySend(ClaudeEvent.Finished)
+        runCurrent()
+    }
+
+    @Test
+    fun an_Answer_finished_while_hidden_is_shown_first_on_reopen_whatever_the_order_of_open_and_shown() = runTest {
+        val orders = listOf(
+            listOf(AppOpened(startVoice = true), AppShown),
+            listOf(AppShown, AppOpened(startVoice = true)),
+            listOf(AppOpened(), AppShown),
+            listOf(AppShown),
+        )
+        for (order in orders) {
+            val f = Fixture(this)
+            answerWhileHidden(f, "Q1", "A1")
+            testScheduler.advanceTimeBy(5 * 60_000L)
+            order.forEach { f.chat.onEvent(it) }
+            runCurrent()
+            assertEquals(Screen.Answer("A1"), f.screen, "order $order")
+        }
+    }
+
+    @Test
+    fun a_tap_on_the_unseen_Answer_asks_a_Follow_up() = runTest {
+        val f = Fixture(this)
+        answerWhileHidden(f, "Q1", "A1")
+        f.chat.onEvent(AppOpened(startVoice = true))
+        f.chat.onEvent(AppShown)
+        f.chat.onEvent(Tap)
+        runCurrent()
+        assertEquals(Screen.Listening, f.screen)
+        ask(f, "Q2", "A2")
+        assertEquals(listOf(Turn("Q1", "A1")) to "Q2", f.claude.sent.last())
+    }
+
+    @Test
+    fun a_failure_while_hidden_is_shown_first_on_reopen() = runTest {
+        val f = Fixture(this)
+        send(f, "Hi")
+        f.chat.onEvent(AppHidden)
+        testScheduler.advanceTimeBy(20_000)
+        runCurrent()
+        f.chat.onEvent(AppOpened(startVoice = true))
+        f.chat.onEvent(AppShown)
+        runCurrent()
+        assertEquals(Screen.Error(ErrorReason.TOO_SLOW), f.screen)
+    }
+
+    @Test
+    fun a_seen_Answer_goes_to_Listening_on_reopen() = runTest {
+        val f = Fixture(this)
+        answerWhileHidden(f, "Q1", "A1")
+        f.chat.onEvent(AppShown) // screen wake: the Answer is seen now
+        runCurrent()
+        assertEquals(Screen.Answer("A1"), f.screen)
+        f.chat.onEvent(AppHidden)
+        f.chat.onEvent(AppOpened(startVoice = true))
+        f.chat.onEvent(AppShown)
+        runCurrent()
+        assertEquals(Screen.Listening, f.screen)
+    }
+
+    @Test
+    fun the_app_coming_back_into_view_stays_on_a_seen_Answer() = runTest {
+        val f = Fixture(this)
+        ask(f, "Q1", "A1")
+        f.chat.onEvent(AppHidden)
+        f.chat.onEvent(AppShown)
+        runCurrent()
+        assertEquals(Screen.Answer("A1"), f.screen)
+    }
+
+    @Test
+    fun reopening_15_minutes_after_the_last_Question_goes_to_Listening_with_an_empty_Chat() = runTest {
+        for (open in listOf(AppOpened(startVoice = true), AppShown)) {
+            val f = Fixture(this)
+            answerWhileHidden(f, "Q1", "A1")
+            testScheduler.advanceTimeBy(15 * 60_000L)
+            f.chat.onEvent(open)
+            runCurrent()
+            assertEquals(Screen.Listening, f.screen, "open $open")
+            ask(f, "Q2", "A2")
+            assertEquals(emptyList<Turn>() to "Q2", f.claude.sent.last())
+        }
+    }
+
+    @Test
+    fun reopening_with_an_open_Chat_sends_the_next_Question_with_the_earlier_turns() = runTest {
+        val f = Fixture(this)
+        ask(f, "Q1", "A1")
+        f.chat.onEvent(AppHidden)
+        testScheduler.advanceTimeBy(10 * 60_000L)
+        f.chat.onEvent(AppOpened(startVoice = true))
+        f.chat.onEvent(AppShown)
+        runCurrent()
+        assertEquals(Screen.Listening, f.screen)
+        ask(f, "Q2", "A2")
+        assertEquals(listOf(Turn("Q1", "A1")) to "Q2", f.claude.sent.last())
+    }
+
+    @Test
+    fun a_cold_start_open_followed_by_shown_stays_on_Listening() = runTest {
+        val f = Fixture(this)
+        f.chat.onEvent(AppOpened(startVoice = true))
+        f.chat.onEvent(AppShown)
+        runCurrent()
+        assertEquals(Screen.Listening, f.screen)
+    }
 }
