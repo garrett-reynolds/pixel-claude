@@ -5,7 +5,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// The Hermes address and key are read at build time from config/hermes.local.properties at the repo root.
+// The Hermes address and key are read at build time from config/hermes.local.properties at the repo root. Copy config/config.example.properties to start.
 // If that file is missing both are empty and the build still passes.
 val hermesProperties = Properties().apply {
     rootDir.resolve("../../config/hermes.local.properties").takeIf { it.isFile }?.inputStream()?.use(::load)

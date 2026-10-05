@@ -4,6 +4,7 @@ import com.reynolds.pixelclaude.chat.ClaudeEvent
 import com.reynolds.pixelclaude.chat.ClaudeFailure
 import com.reynolds.pixelclaude.chat.ClaudePort
 import com.reynolds.pixelclaude.chat.Turn
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
@@ -72,7 +73,7 @@ class HermesConnection(
         coroutineScope {
             // The reads below block, so cancel the call itself to unblock them the moment the collector is
             // cancelled. (Job.invokeOnCompletion would only fire once the blocked read had already returned.)
-            val callCanceller = launch {
+            val callCanceller = launch(start = CoroutineStart.UNDISPATCHED) {
                 try {
                     awaitCancellation()
                 } finally {
