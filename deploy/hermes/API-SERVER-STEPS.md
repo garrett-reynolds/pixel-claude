@@ -18,13 +18,13 @@ reason, checks, revert command) in the same session.
 
 ## 1. Add the DNS record (you, in the DNS panel for brainbutbetter.com)
 
-Add an **A** record: `hermes.brainbutbetter.com` → `158.69.214.54`. Do this first so it can spread
+Add an **A** record: `hermy.brainbutbetter.com` → `158.69.214.54`. Do this first so it can spread
 while you do the rest. Caddy cannot get a certificate until the name resolves.
 
 Check, **PowerShell (laptop)**:
 
 ```powershell
-Resolve-DnsName hermes.brainbutbetter.com -Type A
+Resolve-DnsName hermy.brainbutbetter.com -Type A
 ```
 
 Expect `158.69.214.54`. Revert: delete the record.
@@ -100,7 +100,7 @@ git-ignored config file, and appends the key to the VPS `.env`. Nothing prints t
 ```powershell
 $repo = "C:\Users\garrett.reynolds\Projects\Personal\Electronics\pixel-claude-wt\hermes-app"
 $key = (& "C:\Program Files\Git\usr\bin\openssl.exe" rand -hex 32).Trim()
-"hermes.baseUrl=https://hermes.brainbutbetter.com`nhermes.apiKey=$key`n" | Set-Content -NoNewline -Encoding ascii "$repo\config\hermes.local.properties"
+"hermes.baseUrl=https://hermy.brainbutbetter.com`nhermes.apiKey=$key`n" | Set-Content -NoNewline -Encoding ascii "$repo\config\hermes.local.properties"
 $key | ssh ubuntu@158.69.214.54 'grep -q "^API_SERVER_" ~/.hermes/.env && echo "API_SERVER lines already exist, stopping" && exit 1; read -r k; k=$(printf %s "$k" | tr -d "\r"); printf "API_SERVER_ENABLED=true\nAPI_SERVER_HOST=127.0.0.1\nAPI_SERVER_PORT=8642\nAPI_SERVER_KEY=%s\n" "$k" >> ~/.hermes/.env; echo appended'
 Remove-Variable key
 git -C $repo check-ignore config/hermes.local.properties
@@ -145,7 +145,7 @@ edit of `/etc/caddy/Caddyfile` is wiped by the next install, so the block goes i
 `C:\Users\garrett.reynolds\Vaults\Second Brain\deploy\Caddyfile`. Add under the existing block:
 
 ```
-hermes.{$DOMAIN} {
+hermy.{$DOMAIN} {
 	reverse_proxy 127.0.0.1:8642 {
 		flush_interval -1
 	}
@@ -173,9 +173,9 @@ it):
 ```powershell
 $repo = "C:\Users\garrett.reynolds\Projects\Personal\Electronics\pixel-claude-wt\hermes-app"
 $key = ((Get-Content "$repo\config\hermes.local.properties") -match '^hermes.apiKey=' -replace '^hermes.apiKey=','')
-curl.exe -sS -N https://hermes.brainbutbetter.com/v1/chat/completions -H "Authorization: Bearer $key" -H "Content-Type: application/json" -d '{\"model\":\"hermes-agent\",\"stream\":true,\"messages\":[{\"role\":\"user\",\"content\":\"Say hi in three words.\"}]}'
+curl.exe -sS -N https://hermy.brainbutbetter.com/v1/chat/completions -H "Authorization: Bearer $key" -H "Content-Type: application/json" -d '{\"model\":\"hermes-agent\",\"stream\":true,\"messages\":[{\"role\":\"user\",\"content\":\"Say hi in three words.\"}]}'
 Remove-Variable key
-curl.exe -sS -o NUL -w "%{http_code}`n" https://hermes.brainbutbetter.com/v1/models
+curl.exe -sS -o NUL -w "%{http_code}`n" https://hermy.brainbutbetter.com/v1/models
 ```
 
 Expect:
