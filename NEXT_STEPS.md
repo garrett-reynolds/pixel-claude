@@ -7,14 +7,13 @@ Keep it current. A stale NEXT_STEPS.md is worse than none, because it is believe
 
 ## Current state
 
-Tickets #16 to #20 are built and merged to `main`. The app builds and its unit tests pass on
-the PC. Nothing has run on the watch yet. The README has the build and sideload steps.
+The first build (#16 to #21) is done. It is on `main`, sideloaded on the Pixel Watch 2, and
+passed the on-watch checks. No foreground service is needed (see `DECISIONS.md`).
 
 ## Next
 
-1. Garrett runs the On-watch checks ticket (#21). Build, sideload over wireless ADB, then
-   check: speech input, a real Answer, the tile start, screen sleep mid-Answer.
-2. File each problem the checks find as a GitHub issue.
+1. Use the app day to day. File each problem as a GitHub issue.
+2. Pick a parked item below if it becomes worth doing.
 
 ## Blocked
 
@@ -24,5 +23,5 @@ the PC. Nothing has run on the watch yet. The README has the build and sideload 
 
 - Watch-face complication: untested on stock Pixel faces. Test on the watch after the first build.
 - "Answer ready" notification: not needed while the screen stays on during an Answer.
-- Foreground service: add only if on-watch tests show Answers dying.
+- Foreground service: not needed in the on-watch checks. Add only if Answers die in daily use.
 - Claude Code helper on the watch: out of scope for this app.

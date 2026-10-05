@@ -2,7 +2,7 @@
 
 Pixel Claude is a Wear OS app for the Pixel Watch 2. It sends a spoken Question straight to the Claude API and shows the streamed Answer. It is a personal build with no client and no relay server.
 
-**Status: prototype. Built and unit tested on the PC. Not yet checked on the watch.**
+**Status: prototype. Unit tested on the PC and checked by hand on a Pixel Watch 2.**
 
 [Next steps](NEXT_STEPS.md) | [Decisions](DECISIONS.md) | [Glossary](CONTEXT.md)
 
@@ -139,6 +139,7 @@ Run from `app\wearos` after setup:
 | `adb connect` is refused | Read the port again on the Wireless debugging screen. Pair again if needed. |
 | "Monthly limit reached." | The Console workspace spend limit is used up. Raise it or wait for next month. |
 | "Words not caught" | Speak again. Tap the screen to Retry. |
+| Answers still come in Airplane mode | The watch uses the phone over Bluetooth. Turn Bluetooth off too to test "No network." |
 
 ## 📁 Project structure
 

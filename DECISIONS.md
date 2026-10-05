@@ -107,3 +107,15 @@ Answer) and `anthropic-version` 2023-06-01.
 Spend-limit mapping: HTTP 429 with `error_code` `enforced_spend_limit_reached`, or HTTP 400
 `invalid_request_error` whose message starts "You have reached your specified", shows
 "Monthly limit reached." Every other HTTP error status is a Claude error.
+
+## 2026-10-05 On-watch checks passed: no foreground service
+
+Checked on the Pixel Watch 2 (API level 37) with a sideloaded debug build. Passed: speech input
+(Gboard), a real Answer, a Follow-up, crown scroll, New chat by long-press, the tile opening
+the app listening, an Answer kept after leaving mid-Answer with the crown and after a
+swipe-to-dismiss, an Answer kept with the screen off, and "No network." then Retry.
+Decision: no foreground service. Answers finish in a few seconds, and the app process kept
+the Chat in every leave and screen-off check. Doze was not forced by hand: an Answer ends long
+before the watch can enter Doze. Revisit only if Answers die on the watch.
+Finding: in Airplane mode the watch keeps Bluetooth on and reaches the internet through the
+phone. "No network." shows only with Bluetooth off too.
