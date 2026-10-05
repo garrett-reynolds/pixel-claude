@@ -104,6 +104,17 @@ grep -n -E '^  api_server:|interim_assistant_messages: false|^timezone:|write_ap
 
 Do not use the `hermes tools` picker for `api_server`: a save drops `no_mcp`.
 
+Then set the watch's reply rule and skill routing (added 2026-10-05, after the watch test). The
+watch app sends no system message: Hermes appends a client system message after its skill index,
+where it overrides the skills. Hermes also shows only the first 57 characters of each skill
+description (`agent/skill_utils.py:822`), so the routing is stated here. No quotes or colons in the
+text: `config set` parses the value as YAML.
+
+```bash
+hermes config set platform_hints.api_server.append 'Every reply shows on a small watch screen. For a normal question, answer in 1 to 3 short sentences and at most 50 words, even when the topic is broad. Never use lists or numbered steps. A message that contains new task, or a voice variant of it, means load the notion-tasks-intake skill and follow it. A message that contains add to my log, or starts with log, means load the notion-quick-checkin-intake skill and follow it. Never ask a question before you load the skill. When a skill applies, follow its reply format exactly.'
+grep -n -A2 '^platform_hints:' ~/.hermes/config.yaml
+```
+
 ## 4. Make the key and put it in both places (your own PowerShell, not Claude Code)
 
 **PowerShell (laptop)**, in your own terminal window. This makes the key, writes the watch's
