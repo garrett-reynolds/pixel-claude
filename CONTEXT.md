@@ -24,7 +24,8 @@ _Avoid_: reply
 
 ## Answer
 
-Claude's text response to one Question. Short by design: about 1 to 3 sentences.
+The text the watch shows for one Question, whoever wrote it: a Claude reply or a skill's
+one-line confirmation such as "Logged.". Short by design: about 1 to 3 sentences.
 _Avoid_: response, reply, completion
 
 ## New chat
