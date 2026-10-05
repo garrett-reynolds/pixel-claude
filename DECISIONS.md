@@ -96,3 +96,14 @@ Material 3 1.7.0 (with Compose BOM 2026.09.00 and activity-compose 1.13.0), JUni
 is the latest stable release seen on 2026-10-04. compileSdk is 37 because the current Compose
 libraries require it; targetSdk stays at 36 so runtime behaviour is unchanged. Ruled out: older
 versions (no reason to start behind).
+
+## 2026-10-04 Libraries and API settings
+
+Libraries: OkHttp 5.5.0 (HTTP and streaming, MockWebServer for tests), kotlinx-serialization-json
+1.11.0, kotlinx-coroutines 1.11.0, Wear Tiles 1.6.2 with protolayout 1.4.0 and Guava
+33.5.0-android (the tile's future type), lifecycle-viewmodel-compose 2.11.0. API settings:
+`max_tokens` = 200 (about 50 words with headroom; a `max_tokens` stop is a normal, complete
+Answer) and `anthropic-version` 2023-06-01.
+Spend-limit mapping: HTTP 429 with `error_code` `enforced_spend_limit_reached`, or HTTP 400
+`invalid_request_error` whose message starts "You have reached your specified", shows
+"Monthly limit reached." Every other HTTP error status is a Claude error.
