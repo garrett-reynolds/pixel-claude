@@ -1,0 +1,53 @@
+# --- Agent working material — disposable, never the roadmap ---
+.scratch/
+
+# --- TouchDesigner ---
+# TD writes these itself on every save. The .toe is committed; its backups are not.
+Backup/
+backup/
+*.toe.*
+*.autosave
+
+# --- Build output ---
+# Rebuild from source. The one exception is the binary currently running in a
+# deployed installation, which is committed under deploy/firmware-releases/.
+build/
+dist/
+.pio/
+.pioenvs/
+*.elf
+*.hex
+*.o
+*.obj
+!deploy/firmware-releases/**
+
+# --- Secrets and local config ---
+.env
+config/*.local.*
+*.key
+*.pem
+
+# --- Dependencies ---
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# --- Design sources ---
+# Editable originals stay with the design team. assets/ holds delivered media only.
+*.psd
+*.ai
+*.aep
+
+# --- Never commit backups. That is what git is for. ---
+*.bak
+
+# --- OS and editor ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+
+# Claude Code local settings
+.claude/settings.local.json
