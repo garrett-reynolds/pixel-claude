@@ -142,6 +142,22 @@ class HermesConnectionTest {
     }
 
     @Test
+    fun blankOrInvalidAddressIsOneClaudeErrorNotAThrow() {
+        for (address in listOf("", "not a url")) {
+            val events = runBlocking { HermesConnection(address, "k").stream(emptyList(), "hi").toList() }
+            assertEquals(failed(ClaudeFailure.CLAUDE_ERROR), events, "address '$address'")
+        }
+    }
+
+    @Test
+    fun reasoningContentChunksAreSkippedNotShownAsAnswer() {
+        val reasoning =
+            """data: {"id": "chatcmpl-1", "object": "chat.completion.chunk", "model": "hermes-agent", "choices": [{"index": 0, "delta": {"reasoning_content": "thinking it over"}, "finish_reason": null}]}""" + "\n\n"
+        enqueue(roleChunk + reasoning + chunk("Hello") + chunk(", watch") + chunk(null, "stop") + "data: [DONE]\n\n")
+        assertEquals(helloThenFinished, events())
+    }
+
+    @Test
     fun unreachableHostIsNoNetwork() {
         val dead = connection()
         server.close() // the port now refuses connections

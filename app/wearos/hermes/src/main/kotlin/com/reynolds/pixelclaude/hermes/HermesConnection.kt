@@ -24,6 +24,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -42,7 +43,13 @@ class HermesConnection(
 ) : ClaudePort {
 
     override fun stream(earlierTurns: List<Turn>, question: String): Flow<ClaudeEvent> = flow {
-        val call = client.newCall(buildRequest(earlierTurns, question))
+        // A blank or malformed address (no config file) is a server problem, not a throw.
+        val request = buildRequest(earlierTurns, question)
+        if (request == null) {
+            emit(ClaudeEvent.Failed(ClaudeFailure.CLAUDE_ERROR))
+            return@flow
+        }
+        val call = client.newCall(request)
         coroutineScope {
             // The reads below block, so cancel the call itself to unblock them the moment the collector is
             // cancelled. (Job.invokeOnCompletion would only fire once the blocked read had already returned.)
@@ -137,7 +144,8 @@ class HermesConnection(
         }
     }
 
-    private fun buildRequest(earlierTurns: List<Turn>, question: String): Request {
+    private fun buildRequest(earlierTurns: List<Turn>, question: String): Request? {
+        val url = "${baseUrl.trimEnd('/')}/v1/chat/completions".toHttpUrlOrNull() ?: return null
         val body = buildJsonObject {
             put("model", MODEL)
             put("stream", true)
@@ -151,7 +159,7 @@ class HermesConnection(
             })
         }
         return Request.Builder()
-            .url("${baseUrl.trimEnd('/')}/v1/chat/completions")
+            .url(url)
             .header("Authorization", "Bearer $apiKey")
             .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
