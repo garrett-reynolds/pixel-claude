@@ -26,7 +26,8 @@ On-watch checks (2026-10-05), new `hermes-app` build installed: a normal Questio
 2. Delete the test rows in Notion. Tasks: Water the plants (2), Renew the library books, Book a haircut, Email Sam about the quote, Buy dog food. Quick Check-in: apple, glass of water, and protein bar and a coffee if those were only tests.
 3. Paste the skill edits from `deploy/hermes/claude-ai-edits/` into claude.ai.
 4. #41: the watch must show only the text after the last tool call. Skill wording did not stop Claude narrating its schema check, so the fix is in the app (`hermes-app`).
-5. #40: regenerate the README and docs, then merge both branches to `main` and push.
+5. #42: after a food-only check-in, remind what else to log (stomach, energy, brain fog). Skill change on both copies, then deploy.
+6. #40: regenerate the README and docs, then merge both branches to `main` and push.
 
 ## Blocked
 
