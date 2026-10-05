@@ -1,4 +1,4 @@
-# VPS steps: Notion plugin and the check-in skill (GitHub #37)
+# VPS steps: Notion plugin, the check-in skill and the tasks skill (GitHub #37, #38)
 
 You (Gaz) do these by hand. Nothing here has been run. Host: `ubuntu@158.69.214.54`.
 Hermes home on the VPS is `~/.hermes` (default `HERMES_HOME`, `hermes_constants.py:57`).
@@ -93,9 +93,9 @@ Revert:
 sed -i '/^NOTION_API_KEY=/d' ~/.hermes/.env
 ```
 
-## 4. Copy the plugin and the skill to the VPS
+## 4. Copy the plugin and the skills to the VPS
 
-The skill goes in with root ownership in step 8, so stage it in your home folder first.
+The skills go in with root ownership in step 8, so stage it in your home folder first.
 
 **PowerShell (laptop)**, from the repo's `deploy\hermes` folder:
 
@@ -104,6 +104,7 @@ Set-Location "C:\Users\garrett.reynolds\Projects\Personal\Electronics\Pixel Clau
 ssh ubuntu@158.69.214.54 "mkdir -p ~/.hermes/plugins ~/staging-skills"
 scp -r plugins\watch_notion ubuntu@158.69.214.54:~/.hermes/plugins/
 scp -r skills\productivity\notion-quick-checkin-intake ubuntu@158.69.214.54:~/staging-skills/
+scp -r skills\productivity\notion-tasks-intake ubuntu@158.69.214.54:~/staging-skills/
 ```
 
 If this branch has not merged yet, use the worktree path from the top of this file in the
@@ -112,7 +113,7 @@ If this branch has not merged yet, use the worktree path from the top of this fi
 Check, **SSH (VPS):**
 
 ```bash
-ls -l ~/.hermes/plugins/watch_notion ~/staging-skills/notion-quick-checkin-intake
+ls -l ~/.hermes/plugins/watch_notion ~/staging-skills/notion-quick-checkin-intake ~/staging-skills/notion-tasks-intake
 ```
 
 Revert, **SSH (VPS):**
@@ -220,6 +221,7 @@ step 9 logs a permission error from it, tell the agent.
 ```bash
 sudo mkdir -p /home/ubuntu/.hermes/skills/productivity
 sudo cp -r ~/staging-skills/notion-quick-checkin-intake /home/ubuntu/.hermes/skills/productivity/
+sudo cp -r ~/staging-skills/notion-tasks-intake /home/ubuntu/.hermes/skills/productivity/
 sudo chown -R root:root /home/ubuntu/.hermes/skills/productivity
 sudo find /home/ubuntu/.hermes/skills/productivity -type d -exec chmod 755 {} +
 sudo find /home/ubuntu/.hermes/skills/productivity -type f -exec chmod 644 {} +
@@ -232,22 +234,25 @@ Check: each of these must fail with `Permission denied`.
 
 ```bash
 S=/home/ubuntu/.hermes/skills/productivity
-ls -ld $S $S/notion-quick-checkin-intake
+ls -ld $S $S/notion-quick-checkin-intake $S/notion-tasks-intake
 sudo -u ubuntu touch $S/x
 sudo -u ubuntu mkdir $S/x
 sudo -u ubuntu mv $S/notion-quick-checkin-intake $S/y
 sudo -u ubuntu rm -r $S/notion-quick-checkin-intake
+sudo -u ubuntu rm -r $S/notion-tasks-intake
 sudo -u ubuntu touch $S/notion-quick-checkin-intake/SKILL.md
+sudo -u ubuntu touch $S/notion-tasks-intake/SKILL.md
 sudo -u ubuntu cat $S/notion-quick-checkin-intake/SKILL.md | head -3
+sudo -u ubuntu cat $S/notion-tasks-intake/SKILL.md | head -3
 ```
 
-The `ls` must show owner `root` on both. The last command must succeed (the Hermes user
+The `ls` must show owner `root` on all three. The last two commands must succeed (the Hermes user
 can still read the skill).
 
-Revert (removes the skill, then gives `productivity/` back to the Hermes user):
+Revert (removes both skills, then gives `productivity/` back to the Hermes user):
 
 ```bash
-sudo rm -r /home/ubuntu/.hermes/skills/productivity/notion-quick-checkin-intake
+sudo rm -r /home/ubuntu/.hermes/skills/productivity/notion-quick-checkin-intake /home/ubuntu/.hermes/skills/productivity/notion-tasks-intake
 sudo chown -R ubuntu:ubuntu /home/ubuntu/.hermes/skills/productivity
 ```
 
