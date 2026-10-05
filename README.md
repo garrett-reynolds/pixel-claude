@@ -30,7 +30,7 @@ If something fails, one error screen shows one reason line. Tap it to Retry.
 
 | Part | Choice |
 | --- | --- |
-| Watch | Pixel Watch 2 (Wear OS 4 or later) |
+| Watch | Pixel Watch 2 |
 | Model | `claude-sonnet-5-5` through the Claude API |
 
 - **Spend limit.** The key comes from its own Claude Console workspace. That workspace has a USD $10 (about CAD $14) monthly spend limit.
