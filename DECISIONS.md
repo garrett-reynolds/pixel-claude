@@ -48,3 +48,10 @@ Research found apps most likely cannot receive the crown press on Pixel Watch 2 
 uses it for the app list; not documented as available to apps; untested on the device). Crown
 rotation is available to apps. So the agreed backup applies: long-press on the Answer starts a
 New chat. Detail: GitHub issue #8.
+
+## 2026-10-04 Spend limit: Console workspace cap only
+
+The app adds no spend limit of its own. The USD $10 (about CAD $14) monthly limit on the key's
+Console workspace is the only cap. Ruled out: a daily Question count in the app (extra build
+work for one user with short Answers, and one more way to get blocked). What the user sees when
+the cap is hit is decided with the error screen. Detail: GitHub issue #9.
