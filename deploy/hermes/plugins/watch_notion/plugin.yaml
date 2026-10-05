@@ -1,0 +1,10 @@
+name: watch_notion
+version: 0.1.0
+description: "Writes Pixel Watch check-ins and tasks to Notion. Two tools: fetch the schema of, and create a page in, the Quick Check-in and Tasks data sources only. Token from NOTION_API_KEY."
+author: Garrett Reynolds
+kind: standalone
+requires_env:
+  - NOTION_API_KEY
+provides_tools:
+  - watch_notion_fetch_schema
+  - watch_notion_create_page
