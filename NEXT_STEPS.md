@@ -7,17 +7,25 @@ Keep it current. A stale NEXT_STEPS.md is worse than none, because it is believe
 
 ## Current state
 
-The first build (#16 to #21) is done. It is on `main`, sideloaded on the Pixel Watch 2, and
-passed the on-watch checks. No foreground service is needed (see `DECISIONS.md`).
+The first build (#16 to #21) is on `main` and works on the Pixel Watch 2. It calls Anthropic directly.
+
+The Hermes switch (spec #33) is built and reviewed but not merged:
+- App: branch `hermes-app`, worktree `C:\Users\garrett.reynolds\Projects\Personal\Electronics\pixel-claude-wt\hermes-app` (#35, #36).
+- Server side: branch `hermes-deploy`, worktree `C:\Users\garrett.reynolds\Projects\Personal\Electronics\pixel-claude-wt\hermes-deploy` (#37, #38, #39).
+Neither branch is pushed.
 
 ## Next
 
-1. Use the app day to day. File each problem as a GitHub issue.
-2. Pick a parked item below if it becomes worth doing.
+1. #34: turn on the Hermes API server and the Caddy subdomain on the VPS (Gaz, with an agent).
+2. Make the Notion token, then follow `deploy/hermes/VPS-STEPS.md` on the `hermes-deploy` branch.
+3. Paste the skill edits from `deploy/hermes/claude-ai-edits/` into claude.ai.
+4. On-watch checks for #35 to #38, one at a time; close each ticket when it passes.
+5. #40: regenerate the README and docs, then merge both branches to `main` and push.
 
 ## Blocked
 
-- Nothing.
+- Watch checks wait on #34.
+- Merge waits on #40: the README on `main` names old files and error lines.
 
 ## Parked
 
