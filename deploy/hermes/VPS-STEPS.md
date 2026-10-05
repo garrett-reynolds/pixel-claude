@@ -306,6 +306,7 @@ overrides keys, so a renamed key stays loaded until the gateway restarts
 again after restoring.
 
 ```bash
+KEY=$(grep '^API_SERVER_KEY=' ~/.hermes/.env | cut -d= -f2-)
 sed -i 's/^NOTION_API_KEY=/NOTION_API_KEY_DISABLED=/' ~/.hermes/.env
 systemctl --user restart hermes-gateway.service
 sleep 5
