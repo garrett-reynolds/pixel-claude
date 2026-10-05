@@ -33,3 +33,11 @@ sentences (~50 words), set by an instruction to Claude plus a hard token cap. No
 only the current Chat is kept. A Chat ends on "New chat" or after 15 minutes with no Question.
 Ruled out: one-off questions (no natural voice follow-ups) and a list of past Chats (a watch is a
 poor place to read them; can add later). Terms are in `CONTEXT.md`. Detail: GitHub issue #6.
+
+## 2026-10-04 Watch screens: voice first, no home screen
+
+Picked variant C of three browser prototypes. The app opens straight into listening; only the
+latest Answer shows; tap anywhere for a Follow-up; crown press for New chat, with long-press on
+the Answer as the backup if apps can't use the crown press (unverified; research ticket open).
+Ruled out: a big-mic home screen (extra tap per Question) and a scrolling transcript (hard to
+read on a small round screen). Prototype on branch `prototype/watch-screens`. Detail: GitHub issue #7.
