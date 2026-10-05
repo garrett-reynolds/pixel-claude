@@ -1,0 +1,223 @@
+package com.reynolds.pixelclaude.hermes
+
+import com.reynolds.pixelclaude.chat.ClaudeEvent
+import com.reynolds.pixelclaude.chat.ClaudeFailure
+import com.reynolds.pixelclaude.chat.Turn
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.SocketEffect
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import java.util.concurrent.TimeUnit
+
+class HermesConnectionTest {
+    private lateinit var server: MockWebServer
+
+    @BeforeEach
+    fun start() {
+        server = MockWebServer().also { it.start() }
+    }
+
+    @AfterEach
+    fun stop() {
+        server.close()
+    }
+
+    private fun chunk(content: String?, finishReason: String? = null): String {
+        val delta = if (content == null) "{}" else """{"content": "$content"}"""
+        val finish = finishReason?.let { "\"$it\"" } ?: "null"
+        return """data: {"id": "chatcmpl-1", "object": "chat.completion.chunk", "created": 1, "model": "hermes-agent", "choices": [{"index": 0, "delta": $delta, "finish_reason": $finish}]}""" + "\n\n"
+    }
+
+    private val roleChunk =
+        """data: {"id": "chatcmpl-1", "object": "chat.completion.chunk", "model": "hermes-agent", "choices": [{"index": 0, "delta": {"role": "assistant"}, "finish_reason": null}]}""" + "\n\n"
+
+    private fun normalStream() = roleChunk + chunk("Hello") + chunk(", watch") + chunk(null, "stop") + "data: [DONE]\n\n"
+
+    private fun enqueue(body: String) = server.enqueue(
+        MockResponse.Builder().addHeader("content-type", "text/event-stream").body(body).build()
+    )
+
+    private fun connection() = HermesConnection(server.url("/").toString().trimEnd('/'), "test-key")
+
+    private fun events() = runBlocking { connection().stream(emptyList(), "hi").toList() }
+
+    private fun failed(reason: ClaudeFailure) = listOf<ClaudeEvent>(ClaudeEvent.Failed(reason))
+
+    private val helloThenFinished =
+        listOf(ClaudeEvent.Text("Hello"), ClaudeEvent.Text(", watch"), ClaudeEvent.Finished)
+
+    @Test
+    fun requestCarriesUrlBearerModelStreamSystemFirstTurnsInOrderAndNoCap() = runBlocking {
+        enqueue(normalStream())
+        connection().stream(
+            listOf(Turn("first question", "first answer"), Turn("second question", "second answer")),
+            "new question",
+        ).toList()
+
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/v1/chat/completions", request.url.encodedPath)
+        assertEquals("Bearer test-key", request.headers["Authorization"])
+        assertEquals("application/json", request.headers["content-type"]?.substringBefore(";"))
+
+        val body = Json.parseToJsonElement(request.body!!.utf8()).jsonObject
+        assertEquals("hermes-agent", body["model"]!!.jsonPrimitive.content)
+        assertEquals(true, body["stream"]!!.jsonPrimitive.boolean)
+        // No max_tokens, and no session, user or conversation field.
+        assertEquals(setOf("model", "stream", "messages"), body.keys)
+        val pairs = body["messages"]!!.jsonArray.map {
+            it.jsonObject["role"]!!.jsonPrimitive.content to it.jsonObject["content"]!!.jsonPrimitive.content
+        }
+        assertEquals(
+            listOf(
+                "system" to HermesConnection.SYSTEM_INSTRUCTION,
+                "user" to "first question", "assistant" to "first answer",
+                "user" to "second question", "assistant" to "second answer",
+                "user" to "new question",
+            ),
+            pairs,
+        )
+    }
+
+    @Test
+    fun normalStreamBecomesTextPiecesThenFinishedOnDone() {
+        enqueue(normalStream())
+        assertEquals(helloThenFinished, events())
+    }
+
+    @Test
+    fun finishReasonStopEndsTheAnswerWithoutDone() {
+        enqueue(chunk("Hello") + chunk(", watch") + chunk(null, "stop"))
+        assertEquals(helloThenFinished, events())
+    }
+
+    @Test
+    fun keepaliveCommentsEventLinesAndProgressEventsAreSkipped() {
+        enqueue(
+            ": keepalive\n\n" +
+                roleChunk +
+                "event: hermes.tool.progress\n" +
+                """data: {"tool": "search", "emoji": "x", "label": "Searching", "content": "should not show"}""" + "\n\n" +
+                ": keepalive\n\n" +
+                chunk("Hello") +
+                chunk(", watch") +
+                chunk(null, "stop") +
+                "data: [DONE]\n\n"
+        )
+        assertEquals(helloThenFinished, events())
+    }
+
+    @Test
+    fun emptyAndMissingContentIsSkippedNotAnError() {
+        enqueue(chunk("") + chunk(null) + chunk("Hello") + chunk(", watch") + "data: [DONE]\n\n")
+        assertEquals(helloThenFinished, events())
+    }
+
+    @Test
+    fun finishReasonLengthIsStillAFinishedAnswer() {
+        enqueue(chunk("Hello") + chunk(", watch") + chunk(null, "length") + "data: [DONE]\n\n")
+        assertEquals(helloThenFinished, events())
+    }
+
+    @Test
+    fun finishReasonErrorIsClaudeErrorAfterTheTextSoFar() {
+        enqueue(chunk("Hello") + chunk(null, "error") + "data: [DONE]\n\n")
+        assertEquals(listOf(ClaudeEvent.Text("Hello"), ClaudeEvent.Failed(ClaudeFailure.CLAUDE_ERROR)), events())
+    }
+
+    @Test
+    fun unreachableHostIsNoNetwork() {
+        val dead = connection()
+        server.close() // the port now refuses connections
+        val events = runBlocking { dead.stream(emptyList(), "hi").toList() }
+        assertEquals(failed(ClaudeFailure.NO_NETWORK), events)
+    }
+
+    @Test
+    fun nonSuccessStatusesAreClaudeError() {
+        for (code in listOf(400, 401, 429, 500, 502)) {
+            server.enqueue(MockResponse.Builder().code(code).body("""{"error": {"message": "nope"}}""").build())
+            assertEquals(failed(ClaudeFailure.CLAUDE_ERROR), events(), "status $code")
+        }
+    }
+
+    @Test
+    fun malformedDataIsClaudeErrorNotACrash() {
+        val badLines = listOf(
+            "data: this is not json",
+            "data: [1, 2]",
+            """data: {"choices": []}""",
+            """data: {"id": "x"}""",
+        )
+        for (bad in badLines) {
+            enqueue(bad + "\n\n")
+            assertEquals(failed(ClaudeFailure.CLAUDE_ERROR), events(), bad)
+        }
+    }
+
+    @Test
+    fun streamEndingWithoutDoneOrFinishReasonIsBrokenStream() {
+        enqueue(chunk("Hello"))
+        assertEquals(listOf(ClaudeEvent.Text("Hello"), ClaudeEvent.Failed(ClaudeFailure.BROKEN_STREAM)), events())
+    }
+
+    @Test
+    fun streamEndingBeforeAnyTextIsBrokenStream() {
+        enqueue(": keepalive\n\n")
+        assertEquals(failed(ClaudeFailure.BROKEN_STREAM), events())
+    }
+
+    @Test
+    fun connectionDroppedMidStreamIsBrokenStreamAfterTextPieces() {
+        server.enqueue(
+            MockResponse.Builder()
+                .addHeader("content-type", "text/event-stream")
+                .chunkedBody(chunk("Hello").repeat(20), 40)
+                .onResponseBody(SocketEffect.CloseSocket()) // no terminating chunk, no [DONE]
+                .build()
+        )
+        val events = events()
+        assertEquals(ClaudeEvent.Failed(ClaudeFailure.BROKEN_STREAM), events.last())
+        val pieces = events.dropLast(1)
+        assertTrue(pieces.isNotEmpty() && pieces.all { it == ClaudeEvent.Text("Hello") })
+    }
+
+    @Test
+    fun cancellingTheCollectorStopsTheStreamPromptly() = runBlocking {
+        server.enqueue(
+            MockResponse.Builder()
+                .addHeader("content-type", "text/event-stream")
+                .body(normalStream())
+                .bodyDelay(30, TimeUnit.SECONDS) // headers arrive, then the body stalls
+                .build()
+        )
+        val collector = launch(Dispatchers.Default) { connection().stream(emptyList(), "hi").toList() }
+        while (server.requestCount == 0) delay(10) // the request has reached the server
+        delay(300) // let the collector block on the stalled body
+        val started = System.nanoTime()
+        withTimeout(3_000) { collector.cancelAndJoin() }
+        assertTrue(collector.isCancelled)
+        assertTrue(System.nanoTime() - started < TimeUnit.SECONDS.toNanos(3))
+    }
+
+    @Test
+    fun defaultClientWaitsLongerThanChatLogicsFirstWordTimeout() {
+        assertTrue(HermesConnection.READ_TIMEOUT_SECONDS > 20)
+    }
+}

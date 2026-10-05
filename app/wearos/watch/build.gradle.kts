@@ -5,13 +5,15 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// The API key is read at build time from config/claude.local.properties at the repo root.
-// If that file is missing the key is empty and the build still passes.
-val claudeApiKey: String = rootDir.resolve("../../config/claude.local.properties")
-    .takeIf { it.isFile }
-    ?.let { file -> Properties().apply { file.inputStream().use(::load) }.getProperty("claude.apiKey") }
-    ?.trim()
-    .orEmpty()
+// The Hermes address and key are read at build time from config/hermes.local.properties at the repo root.
+// If that file is missing both are empty and the build still passes.
+val hermesProperties = Properties().apply {
+    rootDir.resolve("../../config/hermes.local.properties").takeIf { it.isFile }?.inputStream()?.use(::load)
+}
+
+fun hermesSetting(key: String): String = hermesProperties.getProperty(key).orEmpty().trim()
+
+fun quoted(value: String): String = "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
 
 android {
     namespace = "com.reynolds.pixelclaude.watch"
@@ -24,7 +26,8 @@ android {
         versionCode = 1
         versionName = "0.1.0"
 
-        buildConfigField("String", "CLAUDE_API_KEY", "\"${claudeApiKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
+        buildConfigField("String", "HERMES_BASE_URL", quoted(hermesSetting("hermes.baseUrl")))
+        buildConfigField("String", "HERMES_API_KEY", quoted(hermesSetting("hermes.apiKey")))
     }
 
     buildFeatures {
@@ -51,5 +54,5 @@ dependencies {
     implementation(libs.androidx.wear.protolayout)
     implementation(libs.guava)
     implementation(project(":chat"))
-    implementation(project(":claude"))
+    implementation(project(":hermes"))
 }

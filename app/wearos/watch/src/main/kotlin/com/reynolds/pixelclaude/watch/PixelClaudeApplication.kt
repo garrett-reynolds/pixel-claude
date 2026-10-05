@@ -4,7 +4,7 @@ import android.app.Application
 import android.os.SystemClock
 import com.reynolds.pixelclaude.chat.ChatLogic
 import com.reynolds.pixelclaude.chat.Clock
-import com.reynolds.pixelclaude.claude.ClaudeConnection
+import com.reynolds.pixelclaude.hermes.HermesConnection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,7 +19,7 @@ class PixelClaudeApplication : Application() {
 
     val chat: ChatLogic by lazy {
         ChatLogic(
-            claude = ClaudeConnection(apiKey = BuildConfig.CLAUDE_API_KEY),
+            claude = HermesConnection(baseUrl = BuildConfig.HERMES_BASE_URL, apiKey = BuildConfig.HERMES_API_KEY),
             // Counts time asleep too, and never jumps when the wall clock is changed.
             clock = Clock { SystemClock.elapsedRealtime() },
             scope = chatScope,

@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "pixel-claude"
-include(":chat", ":claude", ":watch")
+include(":chat", ":hermes", ":watch")
