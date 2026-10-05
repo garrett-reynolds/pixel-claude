@@ -1,8 +1,10 @@
 package com.reynolds.pixelclaude.chat
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.test.TestScope
@@ -16,6 +18,9 @@ class ChatLogicTest {
 
     private class FakeClaude : ClaudePort {
         val sent = mutableListOf<Pair<List<Turn>, String>>()
+        /** How many streams were cancelled by the collector. */
+        var cancelledStreams = 0
+            private set
         /** Events for the next stream to start; a stream that has started keeps its own channel. */
         var events = Channel<ClaudeEvent>(Channel.UNLIMITED)
             private set
@@ -26,7 +31,9 @@ class ChatLogicTest {
             if (handedOut) events = Channel(Channel.UNLIMITED)
             handedOut = true
             // Like a real connection, the stream ends after Finished.
-            return events.receiveAsFlow().transformWhile { emit(it); it != ClaudeEvent.Finished }
+            return events.receiveAsFlow()
+                .transformWhile { emit(it); it != ClaudeEvent.Finished && it !is ClaudeEvent.Failed }
+                .onCompletion { if (it is CancellationException) cancelledStreams++ }
         }
     }
 
@@ -250,5 +257,191 @@ class ChatLogicTest {
         firstStream.send(ClaudeEvent.Finished)
         runCurrent()
         assertEquals(Screen.Waiting("Q2"), f.screen)
+    }
+
+    // ---- Error screen and Retry ----
+
+    private fun TestScope.send(f: Fixture, question: String) {
+        f.chat.onEvent(WordsHeard(question))
+        runCurrent()
+    }
+
+    @Test
+    fun blank_words_show_WORDS_NOT_CAUGHT_and_a_tap_listens_again() = runTest {
+        val f = Fixture(this)
+        f.chat.onEvent(AppOpened())
+        f.chat.onEvent(WordsHeard("  "))
+        runCurrent()
+        assertEquals(Screen.Error(ErrorReason.WORDS_NOT_CAUGHT), f.screen)
+        assertEquals(emptyList<Pair<List<Turn>, String>>(), f.claude.sent)
+        f.chat.onEvent(Tap)
+        assertEquals(Screen.Listening, f.screen)
+    }
+
+    @Test
+    fun each_failure_before_any_text_shows_its_Error() = runTest {
+        val cases = mapOf(
+            ClaudeFailure.NO_NETWORK to ErrorReason.NO_NETWORK,
+            ClaudeFailure.CLAUDE_ERROR to ErrorReason.CLAUDE_ERROR,
+            ClaudeFailure.LIMIT_REACHED to ErrorReason.LIMIT_REACHED,
+            ClaudeFailure.BROKEN_STREAM to ErrorReason.CLAUDE_ERROR,
+        )
+        for ((failure, reason) in cases) {
+            val f = Fixture(this)
+            send(f, "Hi")
+            f.claude.events.send(ClaudeEvent.Failed(failure))
+            runCurrent()
+            assertEquals(Screen.Error(reason), f.screen, "failure $failure")
+        }
+    }
+
+    @Test
+    fun a_broken_stream_after_some_text_shows_CutOff_with_the_partial_text() = runTest {
+        val f = Fixture(this)
+        send(f, "Hi")
+        f.claude.events.send(ClaudeEvent.Text("Sunlight "))
+        f.claude.events.send(ClaudeEvent.Failed(ClaudeFailure.BROKEN_STREAM))
+        runCurrent()
+        assertEquals(Screen.CutOff("Sunlight "), f.screen)
+    }
+
+    @Test
+    fun no_first_text_within_20_seconds_shows_TOO_SLOW_and_cancels_the_request() = runTest {
+        val f = Fixture(this)
+        send(f, "Hi")
+        testScheduler.advanceTimeBy(19_900)
+        runCurrent()
+        assertEquals(Screen.Waiting("Hi"), f.screen)
+        assertEquals(0, f.claude.cancelledStreams)
+        testScheduler.advanceTimeBy(100)
+        runCurrent()
+        assertEquals(Screen.Error(ErrorReason.TOO_SLOW), f.screen)
+        assertEquals(1, f.claude.cancelledStreams)
+    }
+
+    @Test
+    fun a_first_text_before_20_seconds_prevents_the_timeout() = runTest {
+        val f = Fixture(this)
+        send(f, "Hi")
+        testScheduler.advanceTimeBy(19_000)
+        f.claude.events.send(ClaudeEvent.Text("Hello"))
+        runCurrent()
+        testScheduler.advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(Screen.Answering("Hello"), f.screen)
+    }
+
+    @Test
+    fun a_tap_on_a_retryable_Error_sends_the_same_Question_and_turns_again() = runTest {
+        for (failure in listOf(ClaudeFailure.NO_NETWORK, ClaudeFailure.CLAUDE_ERROR)) {
+            val f = Fixture(this)
+            ask(f, "One", "First.")
+            f.chat.onEvent(Tap)
+            send(f, "Two")
+            f.claude.events.send(ClaudeEvent.Failed(failure))
+            runCurrent()
+            f.chat.onEvent(Tap)
+            runCurrent()
+            assertEquals(Screen.Waiting("Two"), f.screen)
+            val turns = listOf(Turn("One", "First."))
+            assertEquals(listOf(emptyList<Turn>() to "One", turns to "Two", turns to "Two"), f.claude.sent)
+            f.claude.events.send(ClaudeEvent.Text("Second."))
+            f.claude.events.send(ClaudeEvent.Finished)
+            runCurrent()
+            assertEquals(Screen.Answer("Second."), f.screen)
+        }
+    }
+
+    @Test
+    fun a_tap_on_TOO_SLOW_retries_and_the_20_second_timeout_starts_over() = runTest {
+        val f = Fixture(this)
+        send(f, "Hi")
+        testScheduler.advanceTimeBy(20_000)
+        runCurrent()
+        f.chat.onEvent(Tap)
+        runCurrent()
+        assertEquals(Screen.Waiting("Hi"), f.screen)
+        assertEquals(listOf(emptyList<Turn>() to "Hi", emptyList<Turn>() to "Hi"), f.claude.sent)
+        testScheduler.advanceTimeBy(19_900)
+        runCurrent()
+        assertEquals(Screen.Waiting("Hi"), f.screen)
+        testScheduler.advanceTimeBy(100)
+        runCurrent()
+        assertEquals(Screen.Error(ErrorReason.TOO_SLOW), f.screen)
+    }
+
+    @Test
+    fun a_tap_on_CutOff_retries_the_whole_Answer() = runTest {
+        val f = Fixture(this)
+        send(f, "Hi")
+        f.claude.events.send(ClaudeEvent.Text("Partial"))
+        f.claude.events.send(ClaudeEvent.Failed(ClaudeFailure.BROKEN_STREAM))
+        runCurrent()
+        f.chat.onEvent(Tap)
+        runCurrent()
+        assertEquals(Screen.Waiting("Hi"), f.screen)
+        assertEquals(listOf(emptyList<Turn>() to "Hi", emptyList<Turn>() to "Hi"), f.claude.sent)
+    }
+
+    @Test
+    fun a_tap_on_LIMIT_REACHED_does_nothing() = runTest {
+        val f = Fixture(this)
+        send(f, "Hi")
+        f.claude.events.send(ClaudeEvent.Failed(ClaudeFailure.LIMIT_REACHED))
+        runCurrent()
+        f.chat.onEvent(Tap)
+        runCurrent()
+        assertEquals(Screen.Error(ErrorReason.LIMIT_REACHED), f.screen)
+        assertEquals(1, f.claude.sent.size)
+    }
+
+    @Test
+    fun a_long_press_on_Error_or_CutOff_starts_a_New_chat() = runTest {
+        val f = Fixture(this)
+        ask(f, "One", "First.")
+        f.chat.onEvent(Tap)
+        send(f, "Two")
+        f.claude.events.send(ClaudeEvent.Failed(ClaudeFailure.LIMIT_REACHED))
+        runCurrent()
+        f.chat.onEvent(LongPress)
+        assertEquals(Screen.Listening, f.screen)
+        send(f, "Three")
+        assertEquals(emptyList<Turn>() to "Three", f.claude.sent.last())
+        f.claude.events.send(ClaudeEvent.Text("Part"))
+        f.claude.events.send(ClaudeEvent.Failed(ClaudeFailure.BROKEN_STREAM))
+        runCurrent()
+        assertEquals(Screen.CutOff("Part"), f.screen)
+        f.chat.onEvent(LongPress)
+        assertEquals(Screen.Listening, f.screen)
+    }
+
+    @Test
+    fun failed_and_cut_off_turns_never_join_the_Chat() = runTest {
+        val f = Fixture(this)
+        ask(f, "One", "First.")
+        f.chat.onEvent(Tap)
+        send(f, "Failed")
+        f.claude.events.send(ClaudeEvent.Failed(ClaudeFailure.NO_NETWORK))
+        runCurrent()
+        f.chat.onEvent(Tap) // Retry
+        runCurrent()
+        f.claude.events.send(ClaudeEvent.Text("Part"))
+        f.claude.events.send(ClaudeEvent.Failed(ClaudeFailure.BROKEN_STREAM))
+        runCurrent()
+        assertEquals(Screen.CutOff("Part"), f.screen)
+        f.chat.onEvent(AppOpened())
+        send(f, "Three")
+        assertEquals(listOf(Turn("One", "First.")) to "Three", f.claude.sent.last())
+    }
+
+    @Test
+    fun a_failed_stream_is_not_retried_automatically() = runTest {
+        val f = Fixture(this)
+        send(f, "Hi")
+        f.claude.events.send(ClaudeEvent.Failed(ClaudeFailure.NO_NETWORK))
+        runCurrent()
+        testScheduler.advanceTimeBy(120_000)
+        runCurrent()
+        assertEquals(1, f.claude.sent.size)
     }
 }

@@ -19,5 +19,22 @@ class ChatViewModel : ViewModel() {
 
     val state: StateFlow<ChatState> = chat.state
 
-    fun onEvent(event: ChatEvent) = chat.onEvent(event)
+    /**
+     * True while a speech recognizer launch for the current Listening screen is out. Kept here
+     * rather than in saved UI state: it survives configuration changes (the recognizer result
+     * is still coming) but dies with the process, so a restarted app can always launch one.
+     */
+    private var recognizerLaunched = false
+
+    /** Returns true once per Listening screen; any Chat event (words heard, tap, ...) re-arms it. */
+    fun claimRecognizerLaunch(): Boolean {
+        if (recognizerLaunched) return false
+        recognizerLaunched = true
+        return true
+    }
+
+    fun onEvent(event: ChatEvent) {
+        recognizerLaunched = false
+        chat.onEvent(event)
+    }
 }

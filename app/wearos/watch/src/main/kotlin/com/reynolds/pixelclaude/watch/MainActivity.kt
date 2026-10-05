@@ -17,7 +17,11 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) viewModel.onEvent(AppOpened())
         setContent {
             val state by viewModel.state.collectAsState()
-            ChatScreen(screen = state.screen, onEvent = viewModel::onEvent)
+            ChatScreen(
+                screen = state.screen,
+                onEvent = viewModel::onEvent,
+                claimRecognizerLaunch = viewModel::claimRecognizerLaunch,
+            )
         }
     }
 }

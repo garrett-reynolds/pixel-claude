@@ -9,14 +9,11 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -29,20 +26,23 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import com.reynolds.pixelclaude.chat.ChatEvent
+import com.reynolds.pixelclaude.chat.ErrorReason
 import com.reynolds.pixelclaude.chat.LongPress
 import com.reynolds.pixelclaude.chat.Screen
 import com.reynolds.pixelclaude.chat.Tap
 import com.reynolds.pixelclaude.chat.WordsHeard
 
 @Composable
-fun ChatScreen(screen: Screen, onEvent: (ChatEvent) -> Unit) {
+fun ChatScreen(screen: Screen, onEvent: (ChatEvent) -> Unit, claimRecognizerLaunch: () -> Boolean) {
     MaterialTheme {
         AppScaffold {
             when (screen) {
-                Screen.Listening -> ListeningScreen(onEvent)
+                Screen.Listening -> ListeningScreen(onEvent, claimRecognizerLaunch)
                 is Screen.Waiting -> CenteredLine("Thinking…", Modifier.chatGestures(onEvent))
                 is Screen.Answering -> ScrollableText(screen.text, Modifier.chatGestures(onEvent))
                 is Screen.Answer -> ScrollableText(screen.text, Modifier.chatGestures(onEvent))
+                is Screen.CutOff -> ScrollableText("${screen.text} (cut off)", Modifier.chatGestures(onEvent))
+                is Screen.Error -> ErrorScreen(screen.reason, Modifier.chatGestures(onEvent))
             }
         }
     }
@@ -71,7 +71,7 @@ private fun Modifier.chatGestures(onEvent: (ChatEvent) -> Unit): Modifier =
 
 /** Launches the system speech recognizer once per entry into Listening. */
 @Composable
-private fun ListeningScreen(onEvent: (ChatEvent) -> Unit) {
+private fun ListeningScreen(onEvent: (ChatEvent) -> Unit, claimRecognizerLaunch: () -> Boolean) {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val words = result.data
             ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
@@ -79,11 +79,9 @@ private fun ListeningScreen(onEvent: (ChatEvent) -> Unit) {
             .orEmpty()
         onEvent(WordsHeard(words))
     }
-    // Survives recomposition and configuration change; resets when Listening leaves composition.
-    var launched by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        if (launched) return@LaunchedEffect
-        launched = true
+        // The guard lives in the ViewModel: it survives rotation but not process death.
+        if (!claimRecognizerLaunch()) return@LaunchedEffect
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_PROMPT, "Ask Claude")
@@ -94,6 +92,24 @@ private fun ListeningScreen(onEvent: (ChatEvent) -> Unit) {
         }
     }
     CenteredLine("Listening…")
+}
+
+/** One shared error screen: a short reason line, plus a retry hint where a tap retries. */
+@Composable
+private fun ErrorScreen(reason: ErrorReason, modifier: Modifier = Modifier) {
+    val (line, hint) = when (reason) {
+        ErrorReason.NO_NETWORK -> "No network." to "Tap to retry"
+        ErrorReason.WORDS_NOT_CAUGHT -> "Words not caught." to "Tap to retry"
+        ErrorReason.CLAUDE_ERROR -> "Claude error." to "Tap to retry"
+        ErrorReason.TOO_SLOW -> "Claude took too long." to "Tap to retry"
+        ErrorReason.LIMIT_REACHED -> "Monthly limit reached." to null
+    }
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(line, textAlign = TextAlign.Center)
+            if (hint != null) Text(hint, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall)
+        }
+    }
 }
 
 @Composable

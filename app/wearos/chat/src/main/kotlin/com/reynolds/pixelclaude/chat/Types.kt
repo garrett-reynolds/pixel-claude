@@ -27,7 +27,12 @@ sealed interface Screen {
     data class Waiting(val question: String) : Screen
     data class Answering(val text: String) : Screen
     data class Answer(val text: String) : Screen
+    data class Error(val reason: ErrorReason) : Screen
+    /** The stream broke after some text; [text] is the partial Answer. */
+    data class CutOff(val text: String) : Screen
 }
+
+enum class ErrorReason { NO_NETWORK, WORDS_NOT_CAUGHT, CLAUDE_ERROR, TOO_SLOW, LIMIT_REACHED }
 
 data class ChatState(val screen: Screen)
 
