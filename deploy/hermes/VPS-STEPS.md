@@ -305,8 +305,8 @@ ls -ld $S $S/notion-quick-checkin-intake $S/notion-tasks-intake
 sudo -u ubuntu touch $S/x
 sudo -u ubuntu mkdir $S/x
 sudo -u ubuntu mv $S/notion-quick-checkin-intake $S/y
-sudo -u ubuntu rm -r $S/notion-quick-checkin-intake
-sudo -u ubuntu rm -r $S/notion-tasks-intake
+sudo -u ubuntu rm -rf $S/notion-quick-checkin-intake
+sudo -u ubuntu rm -rf $S/notion-tasks-intake
 sudo -u ubuntu touch $S/notion-quick-checkin-intake/SKILL.md
 sudo -u ubuntu touch $S/notion-tasks-intake/SKILL.md
 sudo -u ubuntu cat $S/notion-quick-checkin-intake/SKILL.md | head -3
