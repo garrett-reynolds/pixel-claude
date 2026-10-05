@@ -7,7 +7,11 @@ data class Turn(val question: String, val answer: String)
 sealed interface ClaudeEvent {
     data class Text(val piece: String) : ClaudeEvent
     data object Finished : ClaudeEvent
+    /** The Answer cannot continue. Always the last event; the stream completes after it. */
+    data class Failed(val reason: ClaudeFailure) : ClaudeEvent
 }
+
+enum class ClaudeFailure { NO_NETWORK, CLAUDE_ERROR, LIMIT_REACHED, BROKEN_STREAM }
 
 /** Cancelling the returned Flow's collection cancels the request. */
 fun interface ClaudePort {

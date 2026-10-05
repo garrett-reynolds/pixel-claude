@@ -62,6 +62,8 @@ class ChatLogic(
                         turns += Turn(question, answer)
                         show(Screen.Answer(answer))
                     }
+                    // Error and cut-off screens arrive with the error-screen task; for now the turn is not added.
+                    is ClaudeEvent.Failed -> Unit
                 }
             }
         }

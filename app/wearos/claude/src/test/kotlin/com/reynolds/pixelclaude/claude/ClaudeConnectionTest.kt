@@ -1,8 +1,14 @@
 package com.reynolds.pixelclaude.claude
 
 import com.reynolds.pixelclaude.chat.ClaudeEvent
+import com.reynolds.pixelclaude.chat.ClaudeFailure
 import com.reynolds.pixelclaude.chat.Turn
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
@@ -12,10 +18,13 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.SocketEffect
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.util.concurrent.TimeUnit
 
 class ClaudeConnectionTest {
     private lateinit var server: MockWebServer
@@ -108,5 +117,151 @@ class ClaudeConnectionTest {
         enqueue(sse("max_tokens"))
         val events = connection().stream(emptyList(), "hi").toList()
         assertEquals(listOf(ClaudeEvent.Text("Hello"), ClaudeEvent.Text(", watch"), ClaudeEvent.Finished), events)
+    }
+
+    private fun enqueueStatus(code: Int, body: String) = server.enqueue(
+        MockResponse.Builder().code(code).addHeader("content-type", "application/json").body(body).build()
+    )
+
+    private fun events() = runBlocking { connection().stream(emptyList(), "hi").toList() }
+
+    private fun failed(reason: ClaudeFailure) = listOf<ClaudeEvent>(ClaudeEvent.Failed(reason))
+
+    private fun errorJson(type: String, message: String, details: String = "") =
+        """{"type":"error","error":{"type":"$type","message":"$message"$details},"request_id":"req_1"}"""
+
+    private fun deltaLine(text: String) =
+        """data: {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "$text"}}"""
+
+    @Test
+    fun unreachableHostIsNoNetwork() {
+        val dead = ClaudeConnection("k", server.url("/").toString().trimEnd('/'))
+        server.close() // the port now refuses connections
+        val events = runBlocking { dead.stream(emptyList(), "hi").toList() }
+        assertEquals(failed(ClaudeFailure.NO_NETWORK), events)
+    }
+
+    @Test
+    fun serverErrorStatusesAreClaudeError() {
+        enqueueStatus(500, errorJson("api_error", "Internal server error"))
+        assertEquals(failed(ClaudeFailure.CLAUDE_ERROR), events())
+        enqueueStatus(529, errorJson("overloaded_error", "Overloaded"))
+        assertEquals(failed(ClaudeFailure.CLAUDE_ERROR), events())
+    }
+
+    @Test
+    fun statusWithUnreadableBodyIsClaudeError() {
+        enqueueStatus(502, "<html>bad gateway</html>")
+        assertEquals(failed(ClaudeFailure.CLAUDE_ERROR), events())
+    }
+
+    @Test
+    fun ordinaryRateLimitIsClaudeError() {
+        enqueueStatus(429, errorJson("rate_limit_error", "Number of request tokens has exceeded your per-minute rate limit"))
+        assertEquals(failed(ClaudeFailure.CLAUDE_ERROR), events())
+    }
+
+    @Test
+    fun tierSpendCapIsLimitReached() {
+        enqueueStatus(
+            429,
+            errorJson(
+                "rate_limit_error",
+                "You have reached your API usage limits: your organization has crossed its monthly API usage threshold.",
+                ""","details":{"error_code":"enforced_spend_limit_reached"}""",
+            ),
+        )
+        assertEquals(failed(ClaudeFailure.LIMIT_REACHED), events())
+    }
+
+    @Test
+    fun spendLimitYouSetIsLimitReached() {
+        enqueueStatus(
+            400,
+            errorJson(
+                "invalid_request_error",
+                "You have reached your specified workspace API usage limits. You will regain access on 2026-11-01 at 00:00 UTC.",
+            ),
+        )
+        assertEquals(failed(ClaudeFailure.LIMIT_REACHED), events())
+    }
+
+    @Test
+    fun otherBadRequestIsClaudeError() {
+        enqueueStatus(400, errorJson("invalid_request_error", "max_tokens: field required"))
+        assertEquals(failed(ClaudeFailure.CLAUDE_ERROR), events())
+    }
+
+    @Test
+    fun errorEventMidStreamKeepsTextThenIsClaudeError() {
+        enqueue(
+            deltaLine("Hello") + "\n\n" +
+                """data: {"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}}""" + "\n\n"
+        )
+        assertEquals(listOf(ClaudeEvent.Text("Hello"), ClaudeEvent.Failed(ClaudeFailure.CLAUDE_ERROR)), events())
+    }
+
+    @Test
+    fun malformedEventsAreClaudeErrorNotACrash() {
+        val badLines = listOf(
+            """data: {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta"}}""",
+            """data: {"type": "content_block_delta", "index": 0}""",
+            "data: this is not json",
+            "data: [1, 2]",
+        )
+        for (bad in badLines) {
+            enqueue(bad + "\n\n")
+            assertEquals(failed(ClaudeFailure.CLAUDE_ERROR), events(), bad)
+        }
+    }
+
+    @Test
+    fun streamEndingWithoutMessageStopAfterTextIsBrokenStream() {
+        enqueue(deltaLine("Hello") + "\n\n")
+        assertEquals(listOf(ClaudeEvent.Text("Hello"), ClaudeEvent.Failed(ClaudeFailure.BROKEN_STREAM)), events())
+    }
+
+    @Test
+    fun streamEndingBeforeAnyTextIsBrokenStream() {
+        enqueue("""data: {"type": "ping"}""" + "\n\n")
+        assertEquals(failed(ClaudeFailure.BROKEN_STREAM), events())
+    }
+
+    @Test
+    fun connectionDroppedMidStreamIsBrokenStreamAfterTextPieces() {
+        server.enqueue(
+            MockResponse.Builder()
+                .addHeader("content-type", "text/event-stream")
+                .chunkedBody((deltaLine("Hello") + "\n\n").repeat(20), 40)
+                .onResponseBody(SocketEffect.CloseSocket()) // no terminating chunk, no message_stop
+                .build()
+        )
+        val events = events()
+        assertEquals(ClaudeEvent.Failed(ClaudeFailure.BROKEN_STREAM), events.last())
+        val pieces = events.dropLast(1)
+        assertTrue(pieces.isNotEmpty() && pieces.all { it == ClaudeEvent.Text("Hello") })
+    }
+
+    @Test
+    fun cancellingTheCollectorStopsTheStreamPromptly() = runBlocking {
+        server.enqueue(
+            MockResponse.Builder()
+                .addHeader("content-type", "text/event-stream")
+                .body(sse("end_turn"))
+                .bodyDelay(30, TimeUnit.SECONDS) // headers arrive, then the body stalls
+                .build()
+        )
+        val collector = launch(Dispatchers.Default) { connection().stream(emptyList(), "hi").toList() }
+        while (server.requestCount == 0) delay(10) // the request has reached the server
+        delay(300) // let the collector block on the stalled body
+        val started = System.nanoTime()
+        withTimeout(3_000) { collector.cancelAndJoin() }
+        assertTrue(collector.isCancelled)
+        assertTrue(System.nanoTime() - started < TimeUnit.SECONDS.toNanos(3))
+    }
+
+    @Test
+    fun defaultClientWaitsLongerThanChatLogicsFirstWordTimeout() {
+        assertTrue(ClaudeConnection.READ_TIMEOUT_SECONDS > 20)
     }
 }
