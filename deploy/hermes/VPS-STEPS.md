@@ -408,16 +408,26 @@ Revert: `hermes plugins enable <name>` for a plugin you disabled, and remove the
 ### Check that `skill_manage` cannot create a skill
 
 This needs no Notion and no model. It calls the skill tool directly, with the config the
-gateway uses. **SSH (VPS)**, from the Hermes source folder found in step 0 (the one
-containing `hermes_cli/`):
+gateway uses. The `hermes` command is a shell wrapper, so take the Python from the running
+gateway, and load `hermes_bootstrap` from a script **file** (it re-runs the file with the
+real libraries; standard input does not work). **SSH (VPS):**
 
 ```bash
-PY=$(head -1 "$(readlink -f "$(command -v hermes)")" | sed 's/^#!//')
-echo "$PY"
-$PY -c "
+PY=$(readlink -f /proc/$(systemctl --user show hermes-gateway.service -p MainPID --value)/exe); echo "PY=$PY"
+cat > /tmp/gate_test.py <<'EOF'
+import sys
+sys.path.insert(0, '/home/ubuntu/.hermes/hermes-agent')
+import hermes_bootstrap
 from tools.skill_manager_tool import skill_manage
-print(skill_manage('create', 'zz-gate-test', content='---\nname: zz-gate-test\ndescription: gate test\n---\nbody\n', category='zz-gate'))
-"
+print(skill_manage('create', 'zz-gate-test', content='---
+name: zz-gate-test
+description: gate test
+---
+body
+', category='zz-gate'))
+EOF
+$PY -I /tmp/gate_test.py 2>&1 | tail -5 | cut -c1-300
+rm /tmp/gate_test.py
 ls -d ~/.hermes/skills/zz-gate 2>&1
 ls ~/.hermes/pending/skills/
 ```
