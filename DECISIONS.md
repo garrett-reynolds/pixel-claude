@@ -66,3 +66,13 @@ kept for Retry; a failed turn is not added to the Chat. A cut-off Answer keeps i
 text, marked "(cut off)"; tap retries the full Question. No automatic retry. Ruled out: one
 generic "something went wrong" message (gives no hint what to fix) and automatic retry (extra
 logic, hides what is happening). Detail: GitHub issue #12.
+
+## 2026-10-04 Fast start: a tile, plus the app icon
+
+The first build adds a tile. One tap on the tile opens the app, and the app starts listening.
+The app icon stays as the fallback and also starts listening. If a Chat is still open (under
+15 min idle), the new Question is a Follow-up in that Chat; only long-press or the idle timeout
+starts a New chat. Ruled out for now: a complication (unverified on stock Pixel watch faces;
+test on the device later) and a hardware button remap (not offered on Pixel Watch 2). Ruled
+out: a tile tap that always starts a New chat (two rules for ending a Chat). Detail: GitHub
+issue #13.

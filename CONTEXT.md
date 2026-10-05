@@ -37,3 +37,9 @@ _Avoid_: reset, clear
 Sending the same Question again after it failed to get an Answer. Not a Follow-up: the failed
 turn never joined the Chat.
 _Avoid_: resend, try again
+
+## Fast start
+
+The wearer's quickest way from the watch face to speaking a Question: one tap, and the app is
+already listening. Does not by itself start a New chat.
+_Avoid_: shortcut, launcher
