@@ -67,13 +67,15 @@ Run every command in Windows PowerShell. There is no separate `SETUP.md`.
    .\gradlew.bat :chat:test :claude:test
    ```
 
+   You are now in `app\wearos`. Stay there for the next steps.
+
 5. Build the app:
 
    ```powershell
    .\gradlew.bat :watch:assembleDebug
    ```
 
-   The APK is `app\wearos\watch\build\outputs\apk\debug\watch-debug.apk`.
+   The APK is `watch\build\outputs\apk\debug\watch-debug.apk`, relative to `app\wearos`.
 6. On the watch, open Settings > Developer options > Wireless debugging. Turn it on. Tap Pair new device. The watch shows an IP address, a pairing port and a code.
 7. Pair the PC with the watch. Enter the code when adb asks:
 
@@ -90,7 +92,7 @@ Run every command in Windows PowerShell. There is no separate `SETUP.md`.
 9. Install the APK:
 
    ```powershell
-   & "C:\Users\garrett.reynolds\AppData\Local\Android\Sdk\platform-tools\adb.exe" install -r app\wearos\watch\build\outputs\apk\debug\watch-debug.apk
+   & "C:\Users\garrett.reynolds\AppData\Local\Android\Sdk\platform-tools\adb.exe" install -r watch\build\outputs\apk\debug\watch-debug.apk
    ```
 
 ### Verifying it worked
