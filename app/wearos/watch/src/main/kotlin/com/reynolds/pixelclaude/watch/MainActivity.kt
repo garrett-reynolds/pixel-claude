@@ -18,7 +18,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Only on first creation: a configuration change must not restart the Chat.
+        // Only on first creation, not after a configuration change. The Chat itself lives in
+        // PixelClaudeApplication, so a new activity continues it.
         if (savedInstanceState == null) openApp(intent)
         setContent {
             val state by viewModel.state.collectAsState()
@@ -48,7 +49,10 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    /** The tile (or adb) re-launching the running activity: open again, never reset the Chat. */
+    /**
+     * The tile or app icon re-launching the running activity (singleTask reuses it): open again,
+     * never reset the Chat.
+     */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

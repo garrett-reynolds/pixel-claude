@@ -1,30 +1,23 @@
 package com.reynolds.pixelclaude.watch
 
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import com.reynolds.pixelclaude.chat.AppHidden
 import com.reynolds.pixelclaude.chat.AppShown
 import com.reynolds.pixelclaude.chat.ChatEvent
-import com.reynolds.pixelclaude.chat.ChatLogic
 import com.reynolds.pixelclaude.chat.ChatState
-import com.reynolds.pixelclaude.chat.Clock
-import com.reynolds.pixelclaude.claude.ClaudeConnection
 import kotlinx.coroutines.flow.StateFlow
 
-/** Owns the Chat logic so the Chat and its in-flight stream survive configuration changes. */
-class ChatViewModel : ViewModel() {
-    private val chat = ChatLogic(
-        claude = ClaudeConnection(apiKey = BuildConfig.CLAUDE_API_KEY),
-        clock = Clock { System.currentTimeMillis() },
-        scope = viewModelScope,
-    )
+/** The screen's view of the process-wide Chat, plus the recognizer launch guard for this screen. */
+class ChatViewModel(application: Application) : AndroidViewModel(application) {
+    private val chat = (application as PixelClaudeApplication).chat
 
     val state: StateFlow<ChatState> = chat.state
 
     /**
      * True while a speech recognizer launch for the current Listening screen is out. Kept here
      * rather than in saved UI state: it survives configuration changes (the recognizer result
-     * is still coming) but dies with the process, so a restarted app can always launch one.
+     * is still coming) but dies with the activity, so a new screen can always launch one.
      */
     private var recognizerLaunched = false
 

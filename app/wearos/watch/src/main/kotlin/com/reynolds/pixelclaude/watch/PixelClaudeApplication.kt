@@ -1,0 +1,28 @@
+package com.reynolds.pixelclaude.watch
+
+import android.app.Application
+import android.os.SystemClock
+import com.reynolds.pixelclaude.chat.ChatLogic
+import com.reynolds.pixelclaude.chat.Clock
+import com.reynolds.pixelclaude.claude.ClaudeConnection
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+
+/**
+ * Owns the Chat logic for the whole process, so the Chat and its in-flight stream outlive any
+ * one MainActivity (swipe-to-dismiss finishes it) and the tile can continue an open Chat.
+ */
+class PixelClaudeApplication : Application() {
+    /** Lives as long as the process; never cancelled. */
+    private val chatScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    val chat: ChatLogic by lazy {
+        ChatLogic(
+            claude = ClaudeConnection(apiKey = BuildConfig.CLAUDE_API_KEY),
+            // Counts time asleep too, and never jumps when the wall clock is changed.
+            clock = Clock { SystemClock.elapsedRealtime() },
+            scope = chatScope,
+        )
+    }
+}
