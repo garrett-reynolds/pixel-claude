@@ -195,35 +195,65 @@ skills:
 
 Revert: remove `- notion` from `skills.disabled`, or restore the step 1 backup.
 
-## 8. Make the skill folder owned by another user and read-only to the Hermes user
+## 8. Make the skill folders owned by root and read-only to the Hermes user
 
-The Hermes service user is `ubuntu`. The skill is installed owned by `root`, so the agent
-cannot edit its own instructions. Anyone who changes the skill later must use `sudo`.
+The Hermes service user is `ubuntu`: `hermes-gateway.service` is a systemd **user** service
+(`systemctl --user`, see `hermes_cli/gateway.py:1199-1200`), and a user service runs as the
+account that owns the user manager, which is the SSH login `ubuntu`. Confirm it first.
+
+**SSH (VPS):**
+
+```bash
+ps -o user= -p "$(systemctl --user show hermes-gateway.service -p MainPID --value)"
+```
+
+It must print `ubuntu`. If it prints anything else, use that name in place of `ubuntu` below.
+
+The `productivity/` category folder and the skill folder are both owned by `root`
+(dirs 755, files 644). The Hermes user can then read the skill but cannot edit it, nor
+create, rename or delete anything in `productivity/`. Anyone who changes a skill later must
+use `sudo`. Hermes's own bundled-skill sync must not need to write in `productivity/`; if
+step 9 logs a permission error from it, tell the agent.
 
 **SSH (VPS):**
 
 ```bash
 sudo mkdir -p /home/ubuntu/.hermes/skills/productivity
 sudo cp -r ~/staging-skills/notion-quick-checkin-intake /home/ubuntu/.hermes/skills/productivity/
-sudo chown -R root:root /home/ubuntu/.hermes/skills/productivity/notion-quick-checkin-intake
-sudo chmod -R u=rwX,go=rX /home/ubuntu/.hermes/skills/productivity/notion-quick-checkin-intake
-ls -ld /home/ubuntu/.hermes/skills/productivity/notion-quick-checkin-intake
-ls -l /home/ubuntu/.hermes/skills/productivity/notion-quick-checkin-intake/SKILL.md
-touch /home/ubuntu/.hermes/skills/productivity/notion-quick-checkin-intake/SKILL.md
+sudo chown -R root:root /home/ubuntu/.hermes/skills/productivity
+sudo find /home/ubuntu/.hermes/skills/productivity -type d -exec chmod 755 {} +
+sudo find /home/ubuntu/.hermes/skills/productivity -type f -exec chmod 644 {} +
 ```
 
-The first `ls` must show owner `root`. The `touch` must fail with `Permission denied`; that
-proves the Hermes user cannot write there. The parent folder `productivity/` stays owned by
-`ubuntu`, so the Hermes user could still rename or delete the whole skill folder, but not
-change what is inside it.
+(If `productivity/` already holds other skills, they become root-owned too. That is
+intended: nothing under it is writable by the Hermes user.)
 
-Revert:
+Check: each of these must fail with `Permission denied`.
+
+```bash
+S=/home/ubuntu/.hermes/skills/productivity
+ls -ld $S $S/notion-quick-checkin-intake
+sudo -u ubuntu touch $S/x
+sudo -u ubuntu mkdir $S/x
+sudo -u ubuntu mv $S/notion-quick-checkin-intake $S/y
+sudo -u ubuntu rm -r $S/notion-quick-checkin-intake
+sudo -u ubuntu touch $S/notion-quick-checkin-intake/SKILL.md
+sudo -u ubuntu cat $S/notion-quick-checkin-intake/SKILL.md | head -3
+```
+
+The `ls` must show owner `root` on both. The last command must succeed (the Hermes user
+can still read the skill).
+
+Revert (gives the folder back to the Hermes user; add `rm -r` of the skill folder first to
+remove the skill itself):
 
 ```bash
 sudo rm -r /home/ubuntu/.hermes/skills/productivity/notion-quick-checkin-intake
+sudo chown -R ubuntu:ubuntu /home/ubuntu/.hermes/skills/productivity
 ```
 
-(Remove the empty `productivity` folder too only if it did not exist before: `rmdir ~/.hermes/skills/productivity`.)
+If `productivity/` did not exist before this task, also run
+`rmdir /home/ubuntu/.hermes/skills/productivity` after the first revert line.
 
 ## 9. Restart the gateway and check
 
