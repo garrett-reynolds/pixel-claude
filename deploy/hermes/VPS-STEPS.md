@@ -244,13 +244,16 @@ sudo -u ubuntu cat $S/notion-quick-checkin-intake/SKILL.md | head -3
 The `ls` must show owner `root` on both. The last command must succeed (the Hermes user
 can still read the skill).
 
-Revert (gives the folder back to the Hermes user; add `rm -r` of the skill folder first to
-remove the skill itself):
+Revert (removes the skill, then gives `productivity/` back to the Hermes user):
 
 ```bash
 sudo rm -r /home/ubuntu/.hermes/skills/productivity/notion-quick-checkin-intake
 sudo chown -R ubuntu:ubuntu /home/ubuntu/.hermes/skills/productivity
 ```
+
+Residual gap: `~/.hermes/skills/` itself stays owned by `ubuntu`, so the Hermes user could
+rename `productivity/` there and create a new one. The `api_server` toolset has no terminal,
+so the risk is low.
 
 If `productivity/` did not exist before this task, also run
 `rmdir /home/ubuntu/.hermes/skills/productivity` after the first revert line.
@@ -281,12 +284,43 @@ systemctl --user restart hermes-gateway.service
 ## 10. Smoke test
 
 Do this only after step 9 looks right. It writes one real row to Notion; delete it by hand
-afterward in Notion (open the row, `...`, Delete).
+afterward in Notion (open the row, `...`, Delete). The API server listens on
+`http://127.0.0.1:8642` (`gateway/platforms/api_server.py:203-204, 214`; port from
+`API_SERVER_PORT`, `:217`), and it expects `Authorization: Bearer <API_SERVER_KEY>`
+(`:1176, 1398, 1429`). The commands run on the VPS and do not use the public subdomain.
 
-**SSH (VPS):** (the exact request depends on how #36 exposes the API server; use the same
-call the watch app will use) send the message `add to my log, banana` and expect one reply of
-the form `Logged: banana, 3:14pm.` and a new row in Quick Check-in whose `Moment` is the
-banana. Then send an obviously bad case: temporarily rename the token in `~/.hermes/.env`
-and expect the reply `Not saved: Notion error.`, then put the token back.
+**SSH (VPS):** success case.
 
-Revert: delete the test row in Notion and restore the token line in `~/.hermes/.env`.
+```bash
+KEY=$(grep '^API_SERVER_KEY=' ~/.hermes/.env | cut -d= -f2-)
+curl -sS http://127.0.0.1:8642/v1/chat/completions   -H "Authorization: Bearer $KEY" -H "Content-Type: application/json"   -d '{"model":"hermes-agent","messages":[{"role":"user","content":"add to my log, banana"}]}'
+```
+
+Expect JSON whose reply text is like `Logged: banana, 3:14pm.`, and a new Quick Check-in row with
+`Moment` about the banana. (If the server rejects the `model` value, list valid names with
+`curl -sS -H "Authorization: Bearer $KEY" http://127.0.0.1:8642/v1/models`.)
+
+**SSH (VPS):** failure case. Hermes reloads `~/.hermes/.env` each turn but only adds or
+overrides keys, so a renamed key stays loaded until the gateway restarts
+(`gateway/run.py:1565-1574`, `hermes_cli/env_loader.py:61-87`). Restart after renaming and
+again after restoring.
+
+```bash
+sed -i 's/^NOTION_API_KEY=/NOTION_API_KEY_DISABLED=/' ~/.hermes/.env
+systemctl --user restart hermes-gateway.service
+sleep 5
+curl -sS http://127.0.0.1:8642/v1/chat/completions   -H "Authorization: Bearer $KEY" -H "Content-Type: application/json"   -d '{"model":"hermes-agent","messages":[{"role":"user","content":"add to my log, apple"}]}'
+sed -i 's/^NOTION_API_KEY_DISABLED=/NOTION_API_KEY=/' ~/.hermes/.env
+systemctl --user restart hermes-gateway.service
+grep -c '^NOTION_API_KEY=' ~/.hermes/.env
+```
+
+Expect the reply `Not saved: Notion error.` and no new row. The last command must print `1`.
+
+Revert: delete the test row in Notion, then make sure the token line is restored and the
+gateway restarted:
+
+```bash
+sed -i 's/^NOTION_API_KEY_DISABLED=/NOTION_API_KEY=/' ~/.hermes/.env
+systemctl --user restart hermes-gateway.service
+```
