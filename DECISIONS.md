@@ -41,3 +41,10 @@ latest Answer shows; tap anywhere for a Follow-up; crown press for New chat, wit
 the Answer as the backup if apps can't use the crown press (unverified; research ticket open).
 Ruled out: a big-mic home screen (extra tap per Question) and a scrolling transcript (hard to
 read on a small round screen). Prototype on branch `prototype/watch-screens`. Detail: GitHub issue #7.
+
+## 2026-10-04 New chat is a long-press, not a crown press
+
+Research found apps most likely cannot receive the crown press on Pixel Watch 2 (the system
+uses it for the app list; not documented as available to apps; untested on the device). Crown
+rotation is available to apps. So the agreed backup applies: long-press on the Answer starts a
+New chat. Detail: GitHub issue #8.
