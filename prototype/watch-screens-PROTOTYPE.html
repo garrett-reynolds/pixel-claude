@@ -1,0 +1,153 @@
+<!doctype html>
+<!--
+  PROTOTYPE - throwaway. Lives only on branch prototype/watch-screens.
+  Question: what should the Pixel Claude watch screens look like?
+  Three variants, switchable via ?variant=A|B|C, the bottom bar, or the arrow keys.
+  Fake speech and fake Claude: no network, nothing saved.
+  Assumes a round 384x384 screen (Pixel Watch 2), drawn at 1:1.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE - Pixel Claude watch screens</title>
+<style>
+  body { margin: 0; background: #2b2b2b; color: #ddd; font-family: system-ui, sans-serif;
+         display: flex; gap: 40px; justify-content: center; align-items: flex-start; padding: 40px 20px 120px; }
+  .watch { width: 384px; height: 384px; border-radius: 50%; background: #000; overflow: hidden;
+           position: relative; box-shadow: 0 0 0 14px #111, 0 0 0 16px #444; flex: none; }
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; color: #fff; }
+  .hw { margin-top: 18px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .side { max-width: 380px; font-size: 14px; }
+  .side h2 { margin: 0 0 6px; font-size: 18px; }
+  pre { background: #111; padding: 10px; border-radius: 6px; white-space: pre-wrap; font-size: 12px; }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 999px; padding: 6px 12px; background: #444; color: #fff; }
+  .mic { background: #d97757; color: #fff; }
+  .muted { color: #999; }
+  .scroll { overflow-y: auto; scrollbar-width: none; }
+  .bubbleQ { align-self: flex-end; background: #333; padding: 6px 10px; border-radius: 12px; margin: 4px 0; max-width: 75%; font-size: 15px; }
+  .bubbleA { align-self: flex-start; padding: 2px 0; margin: 4px 0; max-width: 90%; font-size: 17px; line-height: 1.3; }
+  .pulse { animation: p 1s infinite alternate; } @keyframes p { from { transform: scale(1);} to { transform: scale(1.12);} }
+  #switcher { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #fff; color: #000;
+              border-radius: 999px; padding: 6px 10px; display: flex; gap: 10px; align-items: center;
+              box-shadow: 0 4px 16px rgba(0,0,0,.6); font-weight: 600; }
+  #switcher button { background: #000; }
+</style>
+</head>
+<body>
+<div>
+  <div class="watch" id="watch"></div>
+  <div class="hw">
+    <button onclick="act('crown')" title="Press the crown">Press crown</button>
+    <button onclick="act('idle15')" title="Simulate 15 minutes with no Question">Wait 15 min</button>
+  </div>
+</div>
+<div class="side">
+  <h2 id="vname"></h2>
+  <p id="vdesc" class="muted"></p>
+  <p class="muted">Tap on the watch face as you would on the watch. The buttons under the watch stand in for the crown and for time passing.</p>
+  <pre id="state"></pre>
+</div>
+<div id="switcher">
+  <button onclick="cycle(-1)">&larr;</button><span id="vlabel"></span><button onclick="cycle(1)">&rarr;</button>
+</div>
+
+<script>
+const QA = [
+  ["What's the weather like for a bike ride?", "I can't see live weather, but check the wind: above 25 km/h feels hard on a bike. Want tips for a windy ride?"],
+  ["Why?", "Headwind adds drag, which goes up with the square of your speed, so a 25 km/h wind can feel like climbing a hill."],
+  ["Tell me more", "Ride out into the wind and back with it behind you, so the hard part comes while you're fresh."],
+];
+const VARIANTS = {
+  A: { name: "Big mic button", desc: "Home screen is one big mic button. Answer fills the screen; a small mic at the bottom asks a Follow-up. 'New' chip at the top starts a New chat." },
+  B: { name: "Chat transcript", desc: "Whole Chat as a scrolling transcript (Questions as bubbles, Answers as plain text). Floating mic at the bottom. 'New chat' sits at the top of the list." },
+  C: { name: "Voice first, no home", desc: "App opens straight into listening. Only the latest Answer shows. Tap anywhere asks a Follow-up. Press the crown for a New chat." },
+};
+let s = { phase: "home", turns: [], streamed: "", next: 0 };
+let timer = null;
+const variant = () => (new URLSearchParams(location.search).get("variant") || "A").toUpperCase();
+
+function reset(startListening) {
+  clearInterval(timer);
+  s = { phase: startListening ? "listening" : "home", turns: [], streamed: "", next: 0 };
+  render();
+}
+function listen() { clearInterval(timer); s.phase = "listening"; s.streamed = ""; render(); }
+function heard() {
+  const [q, a] = QA[Math.min(s.next, QA.length - 1)];
+  s.next++; s.turns.push({ q, a: "" }); s.phase = "waiting"; render();
+  setTimeout(() => {
+    s.phase = "streaming"; const words = a.split(" "); let i = 0;
+    timer = setInterval(() => {
+      s.turns[s.turns.length - 1].a = words.slice(0, ++i).join(" "); render();
+      if (i >= words.length) { clearInterval(timer); s.phase = "answer"; render(); }
+    }, 90);
+  }, 700);
+}
+function act(what) {
+  const v = variant();
+  if (what === "idle15") { reset(v === "C"); return; }
+  if (what === "crown") { if (v === "C") reset(true); else reset(false); return; }
+}
+const last = () => s.turns[s.turns.length - 1];
+
+function listeningView(cancel) {
+  return `<div class="screen" style="justify-content:center;gap:14px">
+    <div class="pulse" style="width:110px;height:110px;border-radius:50%;background:#d97757"></div>
+    <div>Listening&hellip;</div>
+    <button onclick="heard()">(say a Question)</button>
+    ${cancel ? `<button onclick="${cancel}">Cancel</button>` : ""}</div>`;
+}
+function waitingView() {
+  return `<div class="screen" style="justify-content:center"><div class="muted">&ldquo;${last().q}&rdquo;</div><div style="margin-top:12px">Thinking&hellip;</div></div>`;
+}
+
+function renderA() {
+  if (s.phase === "home") return `<div class="screen" style="justify-content:center;gap:16px">
+      <div class="muted">Ask Claude</div>
+      <button class="mic" style="width:150px;height:150px;font-size:44px" onclick="listen()">&#127908;</button></div>`;
+  if (s.phase === "listening") return listeningView(s.turns.length ? "s.phase='answer';render()" : "reset(false)");
+  if (s.phase === "waiting") return waitingView();
+  return `<div class="screen">
+      <button style="margin-top:22px;font-size:12px" onclick="reset(false)">+ New</button>
+      <div class="muted scroll" style="margin:8px 60px 0;font-size:13px;text-align:center">&ldquo;${last().q}&rdquo;</div>
+      <div class="scroll" style="flex:1;margin:6px 48px;font-size:19px;line-height:1.3;text-align:center">${last().a}</div>
+      <button class="mic" style="margin-bottom:22px;width:56px;height:56px;font-size:22px" onclick="listen()">&#127908;</button></div>`;
+}
+function renderB() {
+  if (s.phase === "listening") return listeningView("s.phase=s.turns.length?'answer':'home';render()");
+  const items = s.turns.map(t => `<div class="bubbleQ">${t.q}</div><div class="bubbleA">${t.a || "&hellip;"}</div>`).join("");
+  return `<div class="screen">
+      <div class="scroll" id="log" style="flex:1;width:100%;padding:40px 56px 90px;box-sizing:border-box;display:flex;flex-direction:column">
+        ${s.turns.length ? `<button style="align-self:center;font-size:12px;margin-bottom:8px" onclick="reset(false)">+ New chat</button>` : `<div class="muted" style="text-align:center;margin-top:110px">Tap the mic to ask Claude</div>`}
+        ${items}
+      </div>
+      <button class="mic" style="position:absolute;bottom:24px;width:60px;height:60px;font-size:24px" onclick="listen()">&#127908;</button></div>`;
+}
+function renderC() {
+  if (s.phase === "home") s.phase = "listening";
+  if (s.phase === "listening") return listeningView(null);
+  if (s.phase === "waiting") return waitingView();
+  return `<div class="screen" onclick="if(s.phase==='answer')listen()" style="cursor:pointer;justify-content:center">
+      <div class="scroll" style="margin:56px 50px;font-size:21px;line-height:1.3;text-align:center">${last().a}</div>
+      <div class="muted" style="position:absolute;bottom:26px;font-size:12px">Tap to follow up &middot; crown = new</div></div>`;
+}
+
+function render() {
+  const v = variant();
+  document.getElementById("watch").innerHTML = ({ A: renderA, B: renderB, C: renderC }[v] || renderA)();
+  const log = document.getElementById("log"); if (log) log.scrollTop = log.scrollHeight;
+  document.getElementById("vname").textContent = `Variant ${v}: ${VARIANTS[v].name}`;
+  document.getElementById("vdesc").textContent = VARIANTS[v].desc;
+  document.getElementById("vlabel").textContent = `${v} (${VARIANTS[v].name})`;
+  document.getElementById("state").textContent = JSON.stringify({ variant: v, phase: s.phase, turnsInChat: s.turns.length, turns: s.turns }, null, 2);
+}
+function cycle(d) {
+  const keys = Object.keys(VARIANTS), i = (keys.indexOf(variant()) + d + keys.length) % keys.length;
+  const u = new URL(location); u.searchParams.set("variant", keys[i]); history.replaceState(null, "", u);
+  reset(keys[i] === "C");
+}
+addEventListener("keydown", e => { if (e.key === "ArrowLeft") cycle(-1); if (e.key === "ArrowRight") cycle(1); });
+reset(variant() === "C");
+</script>
+</body>
+</html>
