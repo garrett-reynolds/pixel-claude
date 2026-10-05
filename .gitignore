@@ -52,3 +52,12 @@ desktop.ini
 # Claude Code local settings
 .claude/settings.local.json
 .claude/worktrees/
+
+# Android / Gradle
+local.properties
+.gradle/
+.kotlin/
+*.iml
+captures/
+*.apk
+*.aab

@@ -87,3 +87,12 @@ listening (an exception to the Fast start rule); tap asks a Follow-up as usual. 
 service is added only if a test on the watch shows Answers dying. Ruled out for now: a
 done-notification (extra code and a permission prompt; leaving the app is the wearer's choice)
 and letting the screen sleep (the Answer may go unseen). Detail: GitHub issue #14.
+
+## 2026-10-04 Build toolchain versions
+
+JDK 21, Gradle 9.8.0, Android Gradle Plugin 9.4.1, Kotlin 2.4.20, Compose for Wear OS
+Material 3 1.7.0 (with Compose BOM 2026.09.00 and activity-compose 1.13.0), JUnit 6.1.3
+(JUnit Jupiter) for the JVM modules. compileSdk 37, targetSdk 36, minSdk 30 (Wear OS 3). Each
+is the latest stable release seen on 2026-10-04. compileSdk is 37 because the current Compose
+libraries require it; targetSdk stays at 36 so runtime behaviour is unchanged. Ruled out: older
+versions (no reason to start behind).
