@@ -12,7 +12,7 @@ The first build (#16 to #21) is on `main` and works on the Pixel Watch 2. It cal
 The Hermes switch (spec #33) is built and reviewed but not merged:
 - App: branch `hermes-app`, worktree `C:\Users\garrett.reynolds\Projects\Personal\Electronics\pixel-claude-wt\hermes-app` (#35, #36).
 - Server side: branch `hermes-deploy`, worktree `C:\Users\garrett.reynolds\Projects\Personal\Electronics\pixel-claude-wt\hermes-deploy` (#37, #38, #39).
-Neither branch is pushed.
+Both branches are pushed to GitHub as a backup.
 
 ## Next
 
