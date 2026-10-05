@@ -1,8 +1,10 @@
 package com.reynolds.pixelclaude.chat
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,13 +43,8 @@ class ChatLogic(
                     show(Screen.Listening)
                 }
             }
-            AppShown -> {
-                hidden = false
-                if (!isStreaming() && unseenEnd && !isChatOpen()) {
-                    unseenEnd = false
-                    show(Screen.Listening)
-                }
-            }
+            // Coming back into view never listens: only an open action (AppOpened) opens the mic.
+            AppShown -> hidden = false
             AppHidden -> {
                 // Whatever was on view until now has been seen.
                 hidden = true
@@ -101,11 +98,16 @@ class ChatLogic(
         send(question, turns.toList())
     }
 
-    /** Sends the kept Question again with the earlier turns it first had. Nothing is spoken. */
+    /**
+     * Sends the kept Question again with the earlier turns it first had. Nothing is spoken.
+     * If the Chat has ended meanwhile, the Question starts an empty Chat instead.
+     */
     private fun retry() {
         val (question, earlierTurns) = sentQuestion ?: return
+        val chatOpen = isChatOpen()
+        if (!chatOpen) turns.clear()
         lastQuestionAtMillis = clock.nowMillis()
-        send(question, earlierTurns)
+        send(question, if (chatOpen) earlierTurns else emptyList())
     }
 
     private fun send(question: String, earlierTurns: List<Turn>) {
@@ -125,6 +127,7 @@ class ChatLogic(
                 thisJob.cancel()
             }
             var answer = ""
+            var ended = false
             try {
                 claude.stream(earlierTurns, question).collect { claudeEvent ->
                     when (claudeEvent) {
@@ -134,22 +137,36 @@ class ChatLogic(
                             show(Screen.Answering(answer))
                         }
                         ClaudeEvent.Finished -> {
+                            ended = true
                             firstTextTimeout.cancel()
                             screenOnCap.cancel()
-                            turns += Turn(question, answer)
-                            endStream(Screen.Answer(answer))
+                            if (answer.isBlank()) {
+                                // An empty Answer never joins the Chat: the API rejects empty turns.
+                                endStream(Screen.Error(ErrorReason.CLAUDE_ERROR))
+                            } else {
+                                turns += Turn(question, answer)
+                                endStream(Screen.Answer(answer))
+                            }
                         }
                         is ClaudeEvent.Failed -> {
+                            ended = true
                             firstTextTimeout.cancel()
                             screenOnCap.cancel()
                             endStream(failureScreen(claudeEvent.reason, answer))
                         }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // A port that breaks its contract by throwing still ends the stream.
             } finally {
                 firstTextTimeout.cancel()
                 screenOnCap.cancel()
             }
+            // Thrown, or completed with no Finished/Failed: end it so the screen is released.
+            // A superseded or timed-out stream is cancelled, so it never gets here.
+            if (!ended && isActive) endStream(failureScreen(ClaudeFailure.BROKEN_STREAM, answer))
         }
     }
 

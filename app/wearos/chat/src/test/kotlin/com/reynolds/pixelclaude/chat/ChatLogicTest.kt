@@ -673,15 +673,102 @@ class ChatLogicTest {
 
     @Test
     fun reopening_15_minutes_after_the_last_Question_goes_to_Listening_with_an_empty_Chat() = runTest {
-        for (open in listOf(AppOpened(startVoice = true), AppShown)) {
+        val f = Fixture(this)
+        answerWhileHidden(f, "Q1", "A1")
+        testScheduler.advanceTimeBy(15 * 60_000L)
+        f.chat.onEvent(AppOpened(startVoice = true))
+        runCurrent()
+        assertEquals(Screen.Listening, f.screen)
+        ask(f, "Q2", "A2")
+        assertEquals(emptyList<Turn>() to "Q2", f.claude.sent.last())
+    }
+
+    @Test
+    fun a_wrist_raise_15_minutes_after_the_last_Question_never_opens_the_mic() = runTest {
+        val f = Fixture(this)
+        answerWhileHidden(f, "Q1", "A1")
+        testScheduler.advanceTimeBy(15 * 60_000L)
+        f.chat.onEvent(AppShown)
+        runCurrent()
+        assertEquals(Screen.Answer("A1"), f.screen)
+        f.chat.onEvent(AppOpened(startVoice = true))
+        runCurrent()
+        assertEquals(Screen.Listening, f.screen)
+        ask(f, "Q2", "A2")
+        assertEquals(emptyList<Turn>() to "Q2", f.claude.sent.last())
+    }
+
+    @Test
+    fun a_Retry_after_the_Chat_ended_sends_no_earlier_turns() = runTest {
+        val f = Fixture(this)
+        ask(f, "Q1", "A1")
+        f.chat.onEvent(Tap)
+        send(f, "Q2")
+        f.claude.events.send(ClaudeEvent.Failed(ClaudeFailure.NO_NETWORK))
+        runCurrent()
+        testScheduler.advanceTimeBy(15 * 60_000L)
+        f.chat.onEvent(Tap)
+        runCurrent()
+        assertEquals(Screen.Waiting("Q2"), f.screen)
+        assertEquals(emptyList<Turn>() to "Q2", f.claude.sent.last())
+        f.claude.events.send(ClaudeEvent.Text("A2"))
+        f.claude.events.send(ClaudeEvent.Finished)
+        runCurrent()
+        f.chat.onEvent(Tap)
+        ask(f, "Q3", "A3")
+        assertEquals(listOf(Turn("Q2", "A2")) to "Q3", f.claude.sent.last())
+    }
+
+    @Test
+    fun a_blank_Answer_shows_CLAUDE_ERROR_and_never_joins_the_Chat() = runTest {
+        for (pieces in listOf(emptyList(), listOf("  "))) {
             val f = Fixture(this)
-            answerWhileHidden(f, "Q1", "A1")
-            testScheduler.advanceTimeBy(15 * 60_000L)
-            f.chat.onEvent(open)
+            ask(f, "Q1", "A1")
+            f.chat.onEvent(Tap)
+            send(f, "Q2")
+            pieces.forEach { f.claude.events.send(ClaudeEvent.Text(it)) }
+            f.claude.events.send(ClaudeEvent.Finished)
             runCurrent()
-            assertEquals(Screen.Listening, f.screen, "open $open")
-            ask(f, "Q2", "A2")
-            assertEquals(emptyList<Turn>() to "Q2", f.claude.sent.last())
+            assertEquals(Screen.Error(ErrorReason.CLAUDE_ERROR), f.screen, "pieces $pieces")
+            assertEquals(false, f.keepScreenOn)
+
+            f.chat.onEvent(Tap) // Retry
+            runCurrent()
+            assertEquals(listOf(Turn("Q1", "A1")) to "Q2", f.claude.sent.last())
+            f.claude.events.send(ClaudeEvent.Text("A2"))
+            f.claude.events.send(ClaudeEvent.Finished)
+            runCurrent()
+            f.chat.onEvent(Tap)
+            ask(f, "Q3", "A3")
+            assertEquals(listOf(Turn("Q1", "A1"), Turn("Q2", "A2")) to "Q3", f.claude.sent.last())
+        }
+    }
+
+    @Test
+    fun a_Claude_stream_that_throws_ends_as_CLAUDE_ERROR_or_CutOff_and_releases_the_screen() = runTest {
+        for (textFirst in listOf(false, true)) {
+            val f = Fixture(this)
+            send(f, "Q1")
+            if (textFirst) f.claude.events.send(ClaudeEvent.Text("Part"))
+            f.claude.events.close(IllegalStateException("boom"))
+            runCurrent()
+            val expected = if (textFirst) Screen.CutOff("Part") else Screen.Error(ErrorReason.CLAUDE_ERROR)
+            assertEquals(expected, f.screen, "textFirst $textFirst")
+            assertEquals(false, f.keepScreenOn)
+        }
+    }
+
+    @Test
+    fun a_Claude_stream_that_completes_without_an_end_ends_as_CLAUDE_ERROR_or_CutOff_and_releases_the_screen() = runTest {
+        for (textFirst in listOf(false, true)) {
+            val f = Fixture(this)
+            send(f, "Q1")
+            if (textFirst) f.claude.events.send(ClaudeEvent.Text("Part"))
+            f.claude.events.close()
+            runCurrent()
+            val expected = if (textFirst) Screen.CutOff("Part") else Screen.Error(ErrorReason.CLAUDE_ERROR)
+            assertEquals(expected, f.screen, "textFirst $textFirst")
+            assertEquals(false, f.keepScreenOn)
         }
     }
 

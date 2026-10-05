@@ -13,7 +13,11 @@ sealed interface ClaudeEvent {
 
 enum class ClaudeFailure { NO_NETWORK, CLAUDE_ERROR, LIMIT_REACHED, BROKEN_STREAM }
 
-/** Cancelling the returned Flow's collection cancels the request. */
+/**
+ * The connection to Claude. Contract for [stream]: it never throws for network or API
+ * problems; it emits exactly one terminal event ([ClaudeEvent.Finished] or
+ * [ClaudeEvent.Failed]) and then completes; cancelling the collection stops it and its request.
+ */
 fun interface ClaudePort {
     fun stream(earlierTurns: List<Turn>, question: String): Flow<ClaudeEvent>
 }
@@ -45,5 +49,5 @@ data object Tap : ChatEvent
 data object LongPress : ChatEvent
 /** The app went out of view (lifecycle onStop). Nothing is cancelled. */
 data object AppHidden : ChatEvent
-/** The app came back into view (lifecycle onStart, e.g. screen wake): stays put, except an unseen end of a Chat 15 minutes idle goes to Listening. */
+/** The app came back into view (lifecycle onStart, e.g. screen wake): always stays put; it never goes to Listening. */
 data object AppShown : ChatEvent
