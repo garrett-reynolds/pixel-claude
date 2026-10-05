@@ -90,6 +90,18 @@ Why each line:
   would run (DECISIONS.md, 2026-10-05). They also appear in `VPS-STEPS.md` step 7; there they will
   already be set.
 
+Set them with `hermes config set` rather than `nano` (`hermes_cli/config.py:3579`; it parses the
+`[...]` list literal):
+
+```bash
+hermes config set platform_toolsets.api_server '[skills, web, no_mcp]'
+hermes config set display.platforms.api_server.interim_assistant_messages false
+hermes config set timezone America/Toronto
+hermes config set skills.write_approval true
+hermes config set skills.guard_agent_created true
+grep -n -E '^  api_server:|interim_assistant_messages: false|^timezone:|write_approval:|guard_agent_created:' ~/.hermes/config.yaml
+```
+
 Do not use the `hermes tools` picker for `api_server`: a save drops `no_mcp`.
 
 ## 4. Make the key and put it in both places (your own PowerShell, not Claude Code)
