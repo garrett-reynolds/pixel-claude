@@ -188,6 +188,22 @@ Do not run the `hermes tools` picker or `hermes tools enable|disable --platform 
 to fix it: a save drops the `no_mcp` entry (`hermes_cli/tools_config.py:690-694`), which
 would switch MCP back on.
 
+**Found on the real run (2026-10-05):**
+
+- `hermes plugins enable watch_notion` (step 5) appends `watch_notion` to **every** platform list
+  (`_toggle_plugin_toolset`, `hermes_cli/plugins_cmd.py:889`). None of those platforms are
+  connected on this VPS, so this exposes nothing.
+- `hermes config set platform_toolsets.api_server '[skills, web, watch_notion, no_mcp]'` saved the
+  list **without** `no_mcp`, even with the gateway stopped. So add `no_mcp` with `sed`, using the
+  line number of `- watch_notion` under `api_server:`:
+
+  ```bash
+  grep -n -A5 '^  api_server:' ~/.hermes/config.yaml | tail -6
+  sed -i '<line>s/^    - watch_notion$/&\n    - no_mcp/' ~/.hermes/config.yaml
+  ```
+
+  Restart the gateway and run the `grep` again. `no_mcp` must still be there.
+
 Revert: put the previous `api_server` list (from the `grep` above) back, or restore the
 step 1 backup.
 
