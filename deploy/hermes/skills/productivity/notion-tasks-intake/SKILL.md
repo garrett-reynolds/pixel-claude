@@ -22,6 +22,8 @@ Write one row per task to the **Tasks** database. Capture only — sorting happe
 
 **Call `watch_notion_fetch_schema` with that data source id before the first write in a conversation** to confirm `Task` is still the title property and `Inbox` is still a `Status` option. Schemas drift.
 
+Do the check silently. Write no text before or between tool calls, and never mention the schema in the reply: the reply is only the lines in Confirm.
+
 <!-- hermes-write-step:end -->
 
 ## Fields
