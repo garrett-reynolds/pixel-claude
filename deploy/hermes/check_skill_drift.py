@@ -7,9 +7,10 @@ Exit codes: 0 clean, 1 drift (unified diff printed), 2 a file is missing or
 the Hermes copy lacks its write-step markers.
 
 claude.ai is the master. A Hermes copy equals the claude.ai text except for
-one section, the Notion write step, which sits between the marker lines
+the Notion write step, which sits between the marker lines
 ``<!-- hermes-write-step:start -->`` and ``<!-- hermes-write-step:end -->``.
-That section is ignored on both sides.
+A copy may have several marked pairs. Those sections are ignored on both
+sides; keep each pair tight, because nothing inside it is compared.
 
 How the claude.ai side of the section is found, by anchor lines:
   * start anchor: walking up from the start marker in the Hermes copy, the
@@ -53,33 +54,45 @@ def read_lines(path):
 
 
 def strip_write_step(claude, hermes, hermes_path):
-    """Return (claude_lines, hermes_lines) with the write step removed."""
-    if hermes.count(START) != 1 or hermes.count(END) != 1:
-        raise MissingInput(f"{hermes_path}: need exactly one {START} and one {END}")
-    start, end = hermes.index(START), hermes.index(END)
-    if start > end:
-        raise MissingInput(f"{hermes_path}: write-step markers are out of order")
-    before, after = hermes[:start], hermes[end + 1:]
+    """Return (claude_lines, hermes_lines) with every marked section removed."""
+    starts = [i for i, line in enumerate(hermes) if line == START]
+    ends = [i for i, line in enumerate(hermes) if line == END]
+    if not starts or len(starts) != len(ends) or any(
+        s >= e or (k + 1 < len(starts) and e >= starts[k + 1])
+        for k, (s, e) in enumerate(zip(starts, ends))
+    ):
+        raise MissingInput(f"{hermes_path}: need matching, non-nested {START} / {END} pairs")
 
-    claude_set = set(claude)
-    start_anchor = next(
-        (line for line in reversed(before) if line.strip() and line in claude_set), None
-    )
-    if start_anchor is None:
-        raise AnchorsNotFound("no line before the write step also appears in claude.ai")
-    claude_start = claude.index(start_anchor)
-    end_anchor = next(
-        (line for line in after if line.strip() and line in claude[claude_start + 1:]), None
-    )
-    if end_anchor is None:
-        raise AnchorsNotFound("no line after the write step also appears in claude.ai")
-    claude_end = claude.index(end_anchor, claude_start + 1)
+    claude_out, hermes_out = [], []
+    claude_pos = hermes_pos = 0
+    for start, end in zip(starts, ends):
+        before = hermes[hermes_pos:start]
+        start_anchor = next(
+            (line for line in reversed(before) if line.strip() and line in claude[claude_pos:]), None
+        )
+        if start_anchor is None:
+            raise AnchorsNotFound("no line before a write step also appears in claude.ai")
+        claude_start = claude.index(start_anchor, claude_pos)
+        after = hermes[end + 1:]
+        end_anchor = next(
+            (line for line in after if line.strip() and line in claude[claude_start + 1:]), None
+        )
+        if end_anchor is None:
+            raise AnchorsNotFound("no line after a write step also appears in claude.ai")
+        claude_end = claude.index(end_anchor, claude_start + 1)
 
-    while before and not before[-1].strip():
-        before.pop()
-    while after and not after[0].strip():
-        after.pop(0)
-    return claude[:claude_start + 1] + claude[claude_end:], before + after
+        while before and not before[-1].strip():
+            before.pop()
+        if hermes_pos > 0:
+            while before and not before[0].strip():
+                before.pop(0)
+        claude_out += claude[claude_pos:claude_start + 1]
+        hermes_out += before
+        claude_pos, hermes_pos = claude_end, end + 1
+    tail = hermes[hermes_pos:]
+    while tail and not tail[0].strip():
+        tail.pop(0)
+    return claude_out + claude[claude_pos:], hermes_out + tail
 
 
 def check_skill(name, claude_dir, hermes_dir):

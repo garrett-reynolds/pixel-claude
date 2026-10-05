@@ -22,6 +22,8 @@ Write one row per task to the **Tasks** database. Capture only — sorting happe
 
 **Call `watch_notion_fetch_schema` with that data source id before the first write in a conversation** to confirm `Task` is still the title property and `Inbox` is still a `Status` option. Schemas drift.
 
+<!-- hermes-write-step:end -->
+
 ## Fields
 
 | Field | Type | How to fill |
@@ -42,6 +44,7 @@ Everything else stays blank. If Gaz states a date ("call the dentist by Friday")
 
 ## Write
 
+<!-- hermes-write-step:start -->
 **Write with `watch_notion_create_page`**, passing `data_source_id` (the id above, nothing else is accepted) and `properties`, an object of Notion API property values keyed by field name. It creates one page per call, so make one call per task, in the order spoken. Pass only these two fields:
 
 - `Task` (title): `{"title": [{"text": {"content": "Call the dentist"}}]}`

@@ -109,3 +109,17 @@ def test_missing_claude_file_exits_2(tmp_path):
 def test_hermes_copy_without_markers_exits_2(tmp_path):
     unmarked = HERMES_TEXT.replace("<!-- hermes-write-step:start -->\n", "")
     assert drift.main(write_pair(tmp_path, hermes=unmarked)) == 2
+
+
+def test_two_marked_pairs_are_ignored_and_text_between_is_compared(tmp_path, capsys):
+    claude = "\n".join(["# T", "## A", "old a", "## B", "keep b", "## C", "old c", "## D", "end"]) + "\n"
+    hermes = "\n".join([
+        "# T", "## A", "<!-- hermes-write-step:start -->", "new a", "<!-- hermes-write-step:end -->",
+        "## B", "keep b", "## C", "<!-- hermes-write-step:start -->", "new c",
+        "<!-- hermes-write-step:end -->", "## D", "end",
+    ]) + "\n"
+    assert drift.main(write_pair(tmp_path, claude=claude, hermes=hermes)) == 0
+    drifted = hermes.replace("keep b", "changed b")
+    assert drift.main(write_pair(tmp_path, claude=claude, hermes=drifted)) == 1
+    assert "+changed b" in capsys.readouterr().out
+
