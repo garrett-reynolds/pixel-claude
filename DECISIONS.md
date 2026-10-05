@@ -76,3 +76,14 @@ starts a New chat. Ruled out for now: a complication (unverified on stock Pixel 
 test on the device later) and a hardware button remap (not offered on Pixel Watch 2). Ruled
 out: a tile tap that always starts a New chat (two rules for ending a Chat). Detail: GitHub
 issue #13.
+
+## 2026-10-04 Screen sleep mid-Answer: keep the screen on, no notification
+
+From send until the Answer ends (30 s at most), the app keeps the screen on, so a wrist drop
+does not hide the Answer. If the wearer leaves the app, the Answer still finishes and waits in
+the app; there is no "Answer ready" notification in the first build. When the app opens again
+with an unseen Answer and the Chat is still open, it shows that Answer first instead of
+listening (an exception to the Fast start rule); tap asks a Follow-up as usual. A foreground
+service is added only if a test on the watch shows Answers dying. Ruled out for now: a
+done-notification (extra code and a permission prompt; leaving the app is the wearer's choice)
+and letting the screen sleep (the Answer may go unseen). Detail: GitHub issue #14.
