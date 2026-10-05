@@ -21,7 +21,7 @@ Both branches are pushed to GitHub as a backup.
 ## Next
 
 1. Paste the skill edits from `deploy/hermes/claude-ai-edits/` into claude.ai.
-2. Stop the tasks skill from saying "Confirmed: Task is title…" before its confirmation line (#38 comment). The VPS copy is root-owned: `sudo cp` the fixed `SKILL.md`.
+2. #41: the watch must show only the text after the last tool call. Skill wording did not stop Claude narrating its schema check, so the fix is in the app (`hermes-app`).
 3. On-watch checks for #35 to #38, one at a time; close each ticket when it passes.
 4. #40: regenerate the README and docs, then merge both branches to `main` and push.
 
