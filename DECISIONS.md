@@ -119,3 +119,32 @@ the Chat in every leave and screen-off check. Doze was not forced by hand: an An
 before the watch can enter Doze. Revisit only if Answers die on the watch.
 Finding: in Airplane mode the watch keeps Bluetooth on and reaches the internet through the
 phone. "No network." shows only with Bluetooth off too.
+
+## 2026-10-05 The watch talks to Hermes, not straight to Anthropic
+
+Every Question goes to Gaz's self-hosted Hermes agent on the VPS through its OpenAI-style API
+(`/v1/chat/completions`). Hermes answers with Claude and runs the two Notion skills (gut check-in,
+new task). Reached by public HTTPS on a Caddy subdomain, with the API server bound to localhost and
+a long random key built into the app. Tailscale was ruled out: poor Wear OS support, and watch
+traffic through the phone does not reliably use the phone's VPN. Each request sends the short-Answer
+system message plus the whole open Chat; skill confirmations join the history like any Answer.
+"Monthly limit reached." is dropped: Hermes reports Claude limits only as free text. Detail: spec
+#33 and the closed map #22.
+
+## 2026-10-05 Notion writes: an integration token and a small Hermes plugin
+
+Notion is reached with an internal integration token (Read + Insert, two databases only) and the
+REST API, not the hosted Notion MCP: a static token needs no browser login on a headless server.
+Watch requests get only skills, web and a `watch_notion` plugin that can only create pages in the
+Quick Check-in and Tasks data sources; no shell, code runner, file writes or MCP. Ruled out: a
+sandboxed shell (the setting is global) and a local MCP server (one more program). claude.ai stays
+the master copy of each skill; the Hermes copy differs only in a marked write step, checked by a
+drift script.
+
+## 2026-10-05 Agent skill writes need Gaz's approval
+
+Found in the final review of the deploy branch: a leaked watch key could have used `skill_manage`
+to plant a skill that Hermes on Telegram (which has a terminal) would run. Set
+`skills.write_approval: true` and `skills.guard_agent_created: true`; staged writes wait for Gaz on
+Telegram or the CLI. Root-owning the whole skills tree was the alternative; rejected because it
+blocks skill creation on Telegram entirely.
