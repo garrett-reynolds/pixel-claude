@@ -1,0 +1,187 @@
+# VPS steps: turn on the Hermes API server behind Caddy (GitHub #34)
+
+You (Gaz) do these by hand. Do them **before** `VPS-STEPS.md` (#37, #38). Host: `ubuntu@158.69.214.54`.
+Hermes v0.21.5 (`6590f13`) runs there as the user service `hermes-gateway.service`; Hermes home is
+`~/.hermes`. Source facts below were checked against Hermes commit `6590f13`.
+
+Shells: **PowerShell (laptop)** runs on your Windows laptop. **SSH (VPS)** runs after
+`ssh ubuntu@158.69.214.54`, in bash.
+
+The order matters: lock the `api_server` tool set down first, check it, and only then make it
+public through Caddy.
+
+**The key never goes into chat.** Run every step that makes, moves or reads the key in your own
+terminal, not with `!` in Claude Code.
+
+Record each change in `C:\Users\garrett.reynolds\.claude\machine-ledger.md` (date, exact files,
+reason, checks, revert command) in the same session.
+
+## 1. Add the DNS record (you, in the DNS panel for brainbutbetter.com)
+
+Add an **A** record: `hermes.brainbutbetter.com` → `158.69.214.54`. Do this first so it can spread
+while you do the rest. Caddy cannot get a certificate until the name resolves.
+
+Check, **PowerShell (laptop)**:
+
+```powershell
+Resolve-DnsName hermes.brainbutbetter.com -Type A
+```
+
+Expect `158.69.214.54`. Revert: delete the record.
+
+## 2. Back up the Hermes config and env
+
+**SSH (VPS):**
+
+```bash
+cp ~/.hermes/config.yaml ~/.hermes/config.yaml.before-api-server
+cp ~/.hermes/.env ~/.hermes/.env.before-api-server
+```
+
+Revert (undoes steps 3 to 5 at once):
+
+```bash
+cp ~/.hermes/config.yaml.before-api-server ~/.hermes/config.yaml
+cp ~/.hermes/.env.before-api-server ~/.hermes/.env
+systemctl --user restart hermes-gateway.service
+```
+
+## 3. Lock down what watch requests can do (config.yaml)
+
+**SSH (VPS):** look at what is there now, then edit.
+
+```bash
+grep -n -E '^(platform_toolsets|display|timezone|skills):' -A8 ~/.hermes/config.yaml
+nano ~/.hermes/config.yaml
+```
+
+Set these. Merge into existing top-level keys; do not add a second `display:` or `skills:` block.
+
+```yaml
+platform_toolsets:
+  api_server:
+    - skills
+    - web
+    - no_mcp
+
+display:
+  platforms:
+    api_server:
+      interim_assistant_messages: false
+
+timezone: America/Toronto
+
+skills:
+  write_approval: true
+  guard_agent_created: true
+```
+
+Why each line:
+
+- `platform_toolsets.api_server`: watch requests get skills and web only. `no_mcp` turns MCP off.
+  `watch_notion` is added later, in `VPS-STEPS.md` step 6.
+- `display.platforms.api_server.interim_assistant_messages`: Hermes reads
+  `display.platforms.<platform>.<key>` first (`gateway/display_config.py:3`), and the API server
+  checks this exact setting (`gateway/platforms/api_server.py:2404`). Off means no "Fetching…" lines
+  reach the watch.
+- `timezone`: the gateway copies it to `HERMES_TIMEZONE` (`gateway/run.py:2119`).
+- `skills.write_approval` and `skills.guard_agent_created`: the API server exposes `skills` to the
+  internet from today. These stop a leaked watch key from planting a skill that Telegram Hermes
+  would run (DECISIONS.md, 2026-10-05). They also appear in `VPS-STEPS.md` step 7; there they will
+  already be set.
+
+Do not use the `hermes tools` picker for `api_server`: a save drops `no_mcp`.
+
+## 4. Make the key and put it in both places (your own PowerShell, not Claude Code)
+
+**PowerShell (laptop)**, in your own terminal window. This makes the key, writes the watch's
+git-ignored config file, and appends the key to the VPS `.env`. Nothing prints the key.
+
+```powershell
+$repo = "C:\Users\garrett.reynolds\Projects\Personal\Electronics\pixel-claude-wt\hermes-app"
+$key = (& "C:\Program Files\Git\usr\bin\openssl.exe" rand -hex 32).Trim()
+"hermes.baseUrl=https://hermes.brainbutbetter.com`nhermes.apiKey=$key`n" | Set-Content -NoNewline -Encoding ascii "$repo\config\hermes.local.properties"
+$key | ssh ubuntu@158.69.214.54 'grep -q "^API_SERVER_" ~/.hermes/.env && echo "API_SERVER lines already exist, stopping" && exit 1; read -r k; k=$(printf %s "$k" | tr -d "\r"); printf "API_SERVER_ENABLED=true\nAPI_SERVER_HOST=127.0.0.1\nAPI_SERVER_PORT=8642\nAPI_SERVER_KEY=%s\n" "$k" >> ~/.hermes/.env; echo appended'
+Remove-Variable key
+git -C $repo check-ignore config/hermes.local.properties
+```
+
+Expect `appended`, then `config/hermes.local.properties` (proof git ignores it). After the merge to
+`main`, copy that file to
+`C:\Users\garrett.reynolds\Projects\Personal\Electronics\Pixel Claude\config\hermes.local.properties`.
+
+A key shorter than 16 characters makes Hermes silently skip the API server
+(`gateway/config.py:545`); 64 hex characters is fine.
+
+Revert: the step 2 restore; delete the `.local.properties` file.
+
+## 5. Restart and check, still private
+
+**SSH (VPS):**
+
+```bash
+systemctl --user restart hermes-gateway.service
+sleep 5
+systemctl --user is-active hermes-gateway.service
+ss -ltn | grep 8642
+hermes tools list --platform api_server
+grep -n -A5 '^  api_server:' ~/.hermes/config.yaml
+```
+
+Look for:
+
+1. `active`.
+2. The `ss` line shows `127.0.0.1:8642`. **Not** `0.0.0.0` or `*`. If it does, stop.
+3. `tools list` shows only `skills` and `web` as `enabled`. No terminal, file, code_execution,
+   memory, or any plugin toolset. If a plugin toolset shows `enabled`, fix it with
+   `VPS-STEPS.md` step 9 (the `known_plugin_toolsets` block) before going on.
+4. The `grep` shows `- no_mcp`.
+5. Message Hermes on Telegram. It still answers.
+
+## 6. Add the Caddy subdomain
+
+Caddy's config on the VPS is rebuilt from the vault repo by `~/vault/deploy/install.sh`. A hand
+edit of `/etc/caddy/Caddyfile` is wiped by the next install, so the block goes in the vault repo:
+`C:\Users\garrett.reynolds\Vaults\Second Brain\deploy\Caddyfile`. Add under the existing block:
+
+```
+hermes.{$DOMAIN} {
+	reverse_proxy 127.0.0.1:8642 {
+		flush_interval -1
+	}
+}
+```
+
+`flush_interval -1` sends each stream piece at once. Do not add `encode`: compression can hold the
+stream back.
+
+Commit and push in the vault repo, then **PowerShell (laptop)**:
+
+```powershell
+ssh ubuntu@158.69.214.54 'bash ~/vault/deploy/install.sh'
+```
+
+Expect the last line `cockpit: active · caddy: active · https://brainbutbetter.com`.
+
+Revert: remove the block from the vault `deploy/Caddyfile`, commit, push, run `install.sh` again.
+
+## 7. Test from the laptop
+
+**PowerShell (laptop)**, in your own terminal (it reads the key from the file and does not print
+it):
+
+```powershell
+$repo = "C:\Users\garrett.reynolds\Projects\Personal\Electronics\pixel-claude-wt\hermes-app"
+$key = ((Get-Content "$repo\config\hermes.local.properties") -match '^hermes.apiKey=' -replace '^hermes.apiKey=','')
+curl.exe -sS -N https://hermes.brainbutbetter.com/v1/chat/completions -H "Authorization: Bearer $key" -H "Content-Type: application/json" -d '{\"model\":\"hermes-agent\",\"stream\":true,\"messages\":[{\"role\":\"user\",\"content\":\"Say hi in three words.\"}]}'
+Remove-Variable key
+curl.exe -sS -o NUL -w "%{http_code}`n" https://hermes.brainbutbetter.com/v1/models
+```
+
+Expect:
+
+1. The first `curl` prints `data:` lines one after another, then `data: [DONE]`.
+2. The second `curl` (no key) prints `401`.
+3. Telegram Hermes still answers.
+
+Then tick the boxes on #34 and add the machine ledger entry.
