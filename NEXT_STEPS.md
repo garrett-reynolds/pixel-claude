@@ -16,10 +16,12 @@ Both branches are pushed to GitHub as a backup.
 
 #34 is done (2026-10-05): Hermes answers at `https://hermy.brainbutbetter.com`. The watch key file is in the `hermes-app` worktree at `config/hermes.local.properties`; copy it to the main checkout after the merge.
 
+`VPS-STEPS.md` is done (2026-10-05): the Notion plugin and both skills work on the VPS. A check-in and a task were logged through the public address, and a bad Notion token gives `Not saved: Notion error.`
+
 ## Next
 
-1. Make the Notion token, then follow `deploy/hermes/VPS-STEPS.md` on the `hermes-deploy` branch.
-2. Paste the skill edits from `deploy/hermes/claude-ai-edits/` into claude.ai.
+1. Paste the skill edits from `deploy/hermes/claude-ai-edits/` into claude.ai.
+2. Stop the tasks skill from saying "Confirmed: Task is title…" before its confirmation line (#38 comment). The VPS copy is root-owned: `sudo cp` the fixed `SKILL.md`.
 3. On-watch checks for #35 to #38, one at a time; close each ticket when it passes.
 4. #40: regenerate the README and docs, then merge both branches to `main` and push.
 
