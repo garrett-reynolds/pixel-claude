@@ -14,17 +14,17 @@ The Hermes switch (spec #33) is built and reviewed but not merged:
 - Server side: branch `hermes-deploy`, worktree `C:\Users\garrett.reynolds\Projects\Personal\Electronics\pixel-claude-wt\hermes-deploy` (#37, #38, #39).
 Both branches are pushed to GitHub as a backup.
 
+#34 is done (2026-10-05): Hermes answers at `https://hermy.brainbutbetter.com`. The watch key file is in the `hermes-app` worktree at `config/hermes.local.properties`; copy it to the main checkout after the merge.
+
 ## Next
 
-1. #34: turn on the Hermes API server and the Caddy subdomain on the VPS (Gaz, with an agent).
-2. Make the Notion token, then follow `deploy/hermes/VPS-STEPS.md` on the `hermes-deploy` branch.
-3. Paste the skill edits from `deploy/hermes/claude-ai-edits/` into claude.ai.
-4. On-watch checks for #35 to #38, one at a time; close each ticket when it passes.
-5. #40: regenerate the README and docs, then merge both branches to `main` and push.
+1. Make the Notion token, then follow `deploy/hermes/VPS-STEPS.md` on the `hermes-deploy` branch.
+2. Paste the skill edits from `deploy/hermes/claude-ai-edits/` into claude.ai.
+3. On-watch checks for #35 to #38, one at a time; close each ticket when it passes.
+4. #40: regenerate the README and docs, then merge both branches to `main` and push.
 
 ## Blocked
 
-- Watch checks wait on #34.
 - Merge waits on #40: the README on `main` names old files and error lines.
 
 ## Parked
