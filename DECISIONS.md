@@ -25,3 +25,11 @@ local file, answers stream, default model Sonnet 5.5. Ruled out: a server relay 
 second program to host for a one-user, sideloaded app; revisit if the app is ever shared) and a
 phone relay (key still on a carried device). Haiku 4.5 passed over because retirement is "not
 sooner than 2026-10-15". Detail: GitHub issue #5.
+
+## 2026-10-04 Conversation shape: short Answers in a continuing Chat
+
+A Chat continues across Follow-ups (Claude sees earlier turns). Answers are short, about 1 to 3
+sentences (~50 words), set by an instruction to Claude plus a hard token cap. No saved history:
+only the current Chat is kept. A Chat ends on "New chat" or after 15 minutes with no Question.
+Ruled out: one-off questions (no natural voice follow-ups) and a list of past Chats (a watch is a
+poor place to read them; can add later). Terms are in `CONTEXT.md`. Detail: GitHub issue #6.

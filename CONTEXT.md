@@ -1,0 +1,33 @@
+# Context
+
+Glossary for this project. What our terms mean, so that humans and agents use the same
+words for the same things.
+
+A glossary and nothing else — no specs, no implementation detail, no decisions. Those live
+in `DECISIONS.md` and `docs/adr/`.
+
+## Chat
+
+One continuing conversation with Claude on the watch: a first Question, any Follow-ups, and
+their Answers. Claude remembers everything earlier in the same Chat. A New chat forgets it.
+_Avoid_: session, thread, conversation
+
+## Question
+
+One spoken turn from the wearer, sent to Claude as text.
+_Avoid_: prompt, query, message
+
+## Follow-up
+
+A Question that builds on earlier turns in the same Chat ("why?", "tell me more").
+_Avoid_: reply
+
+## Answer
+
+Claude's text response to one Question. Short by design: about 1 to 3 sentences.
+_Avoid_: response, reply, completion
+
+## New chat
+
+The wearer's action that ends the current Chat and starts an empty one.
+_Avoid_: reset, clear
