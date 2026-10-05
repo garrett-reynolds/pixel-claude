@@ -1,0 +1,175 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Pixel Claude signal chain",
+    "output": "docs/pixel-claude.html",
+    "visual_preset": "blueprint",
+    "animation": "trace",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "external": {
+          "label": "outside the app"
+        },
+        "backend": {
+          "label": "app code on the watch"
+        },
+        "frontend": {
+          "label": "watch screen"
+        }
+      }
+    }
+  },
+  "components": [
+    {
+      "id": "wearer",
+      "type": "external",
+      "label": "Wearer",
+      "sublabel": "speaks a Question",
+      "pos": [
+        60,
+        140
+      ],
+      "size": [
+        150,
+        62
+      ]
+    },
+    {
+      "id": "tile",
+      "type": "frontend",
+      "label": "Ask Claude tile",
+      "sublabel": "Fast start",
+      "pos": [
+        60,
+        380
+      ],
+      "size": [
+        150,
+        62
+      ]
+    },
+    {
+      "id": "speech",
+      "type": "external",
+      "label": "Speech input",
+      "sublabel": "Android recognizer",
+      "pos": [
+        340,
+        140
+      ],
+      "size": [
+        150,
+        62
+      ]
+    },
+    {
+      "id": "chat",
+      "type": "backend",
+      "label": "Chat logic",
+      "sublabel": ":chat",
+      "pos": [
+        620,
+        380
+      ],
+      "size": [
+        150,
+        62
+      ]
+    },
+    {
+      "id": "conn",
+      "type": "backend",
+      "label": "Claude connection",
+      "sublabel": ":claude, streaming",
+      "pos": [
+        900,
+        380
+      ],
+      "size": [
+        150,
+        62
+      ]
+    },
+    {
+      "id": "api",
+      "type": "external",
+      "label": "Claude API",
+      "sublabel": "claude-sonnet-5-5",
+      "pos": [
+        1180,
+        140
+      ],
+      "size": [
+        150,
+        62
+      ]
+    },
+    {
+      "id": "screen",
+      "type": "frontend",
+      "label": "Answer screen",
+      "sublabel": ":watch",
+      "pos": [
+        340,
+        380
+      ],
+      "size": [
+        150,
+        62
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "from": "wearer",
+      "to": "speech",
+      "label": "voice",
+      "variant": "emphasis"
+    },
+    {
+      "from": "speech",
+      "to": "chat",
+      "label": "words",
+      "variant": "emphasis",
+      "route": "orthogonal-v"
+    },
+    {
+      "from": "chat",
+      "to": "conn",
+      "label": "Chat",
+      "variant": "emphasis"
+    },
+    {
+      "from": "conn",
+      "to": "api",
+      "label": "HTTPS",
+      "variant": "emphasis",
+      "route": "orthogonal-v"
+    },
+    {
+      "from": "chat",
+      "to": "screen",
+      "label": "Answer",
+      "variant": "emphasis"
+    },
+    {
+      "from": "tile",
+      "to": "screen",
+      "label": "opens",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "What it does",
+      "items": [
+        "Speak a Question, read a short Answer",
+        "Tap for a Follow-up, long-press for a New chat",
+        "A Chat ends 15 idle minutes after the last Question"
+      ]
+    }
+  ]
+}

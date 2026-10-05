@@ -6,6 +6,8 @@ Pixel Claude is a Wear OS app for the Pixel Watch 2. It sends a spoken Question 
 
 [Next steps](NEXT_STEPS.md) | [Decisions](DECISIONS.md) | [Glossary](CONTEXT.md)
 
+![Pixel Claude signal chain: Wearer, speech input, Chat logic, Claude connection, Claude API, Answer screen](docs/pixel-claude.png)
+
 ## ⚙️ How It Works
 
 1. **Open the app.** The app starts listening at once. There is no home screen.
@@ -23,7 +25,7 @@ If something fails, one error screen shows one reason line. Tap it to Retry.
 - **Fast start.** The "Ask Claude" tile opens the app from the watch face carousel.
 - **Short Answers.** The system instruction asks for about 1 to 3 sentences.
 - **Cut off marker.** A broken stream shows the partial Answer ending in "(cut off)".
-- **Hidden app.** An Answer that finished while the app was hidden shows first on reopen.
+- **Hidden app.** An Answer can finish while the app is hidden. The tile or the app icon shows it first while the Chat is still open.
 - **Error screen.** The reason line is one of: no network, words not caught, Claude error, Claude took too long, "Monthly limit reached."
 
 ## 🔩 Hardware
@@ -52,7 +54,13 @@ Run every command in Windows PowerShell. There is no separate `SETUP.md`.
 
 ### Steps
 
-1. Set `JAVA_HOME` to the JDK folder. Set `ANDROID_HOME` to the SDK folder. Open a new terminal after you set them.
+1. Set `JAVA_HOME` and `ANDROID_HOME`. Open a new terminal after you set them:
+
+   ```powershell
+   setx JAVA_HOME "C:\Users\garrett.reynolds\AppData\Local\Programs\jdk\jdk-21.0.12.1+1"
+   setx ANDROID_HOME "C:\Users\garrett.reynolds\AppData\Local\Android\Sdk"
+   ```
+
 2. Copy the key template. Run this in the repo root:
 
    ```powershell
@@ -102,7 +110,7 @@ Performing Streaming Install
 Success
 ```
 
-Find Pixel Claude in the watch app list. Open it. The watch starts listening. Speak a Question and read the Answer.
+Open Pixel Claude from the watch app list. The watch starts listening. Speak a Question and read the Answer.
 
 ### Gotchas
 
@@ -140,7 +148,7 @@ Run from `app\wearos` after setup:
 | `app/wearos/claude/` | Connection to the Claude API. Unit tested. |
 | `app/wearos/watch/` | Wear OS app and the Fast start tile. |
 | `config/` | Key template `config.example.properties`. |
-| `docs/agents/` | How agents read this repo. |
+| `docs/` | Signal chain diagram. `docs/agents/` says how agents read this repo. |
 
 ## 📚 Documentation
 
@@ -148,5 +156,6 @@ Run from `app\wearos` after setup:
 - [NEXT_STEPS.md](NEXT_STEPS.md): where the project stands.
 - [CONTEXT.md](CONTEXT.md): what the terms mean.
 - [CODING_STANDARDS.md](CODING_STANDARDS.md): how code is written here.
+- [docs/pixel-claude.html](docs/pixel-claude.html): interactive signal chain diagram.
 
 <!-- create-readme v0.2.5 -->
