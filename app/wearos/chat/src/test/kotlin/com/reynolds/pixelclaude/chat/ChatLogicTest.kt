@@ -126,6 +126,23 @@ class ChatLogicTest {
     }
 
     @Test
+    fun opening_the_app_again_keeps_the_open_Chat_so_the_next_Question_is_a_Follow_up() = runTest {
+        for (startVoice in listOf(true, false)) {
+            val f = Fixture(this)
+            f.chat.onEvent(AppOpened())
+            ask(f, "Q1", "A1")
+            f.chat.onEvent(AppOpened(startVoice = startVoice))
+            runCurrent()
+            assertEquals(Screen.Listening, f.screen)
+            ask(f, "Q2", "A2")
+            assertEquals(
+                listOf(emptyList<Turn>() to "Q1", listOf(Turn("Q1", "A1")) to "Q2"),
+                f.claude.sent,
+            )
+        }
+    }
+
+    @Test
     fun a_third_Question_is_sent_with_both_earlier_turns() = runTest {
         val f = Fixture(this)
         f.chat.onEvent(AppOpened())

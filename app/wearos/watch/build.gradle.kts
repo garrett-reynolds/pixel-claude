@@ -47,6 +47,9 @@ dependencies {
     implementation(libs.androidx.wear.compose.material3)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.wear.tiles)
+    implementation(libs.androidx.wear.protolayout)
+    implementation(libs.guava)
     implementation(project(":chat"))
     implementation(project(":claude"))
 }
