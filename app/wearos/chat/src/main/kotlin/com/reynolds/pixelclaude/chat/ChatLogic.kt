@@ -33,10 +33,16 @@ class ChatLogic(
     private var hidden = false
     /** A stream ended (Answer, Error or CutOff) while hidden and has not been on view since. */
     private var unseenEnd = false
+    /** When the stream in flight was sent, by the Clock, which keeps counting while the CPU sleeps. */
+    private var streamSentAtMillis = 0L
+    /** The text of the stream in flight so far. */
+    private var streamAnswer = ""
 
     fun onEvent(event: ChatEvent) {
         when (event) {
             is AppOpened -> {
+                // Before hidden is cleared, so the stale end counts as unseen and stays on screen.
+                endStaleStream()
                 hidden = false
                 if (!isStreaming() && !(unseenEnd && isChatOpen())) {
                     unseenEnd = false
@@ -44,7 +50,10 @@ class ChatLogic(
                 }
             }
             // Coming back into view never listens: only an open action (AppOpened) opens the mic.
-            AppShown -> hidden = false
+            AppShown -> {
+                endStaleStream()
+                hidden = false
+            }
             AppHidden -> {
                 // Whatever was on view until now has been seen.
                 hidden = true
@@ -52,7 +61,8 @@ class ChatLogic(
             }
             is WordsHeard ->
                 if (event.text.isBlank()) show(Screen.Error(ErrorReason.WORDS_NOT_CAUGHT)) else ask(event.text)
-            Tap -> onTap()
+            // A tap that ends a stale stream only shows "Took too long."; the next tap retries.
+            Tap -> if (!endStaleStream()) onTap()
             LongPress -> when (_state.value.screen) {
                 is Screen.Answer, is Screen.Waiting, is Screen.Answering,
                 is Screen.Error, is Screen.CutOff -> startNewChat()
@@ -116,6 +126,8 @@ class ChatLogic(
         show(Screen.Waiting(question))
         keepScreenOn(true)
         streamJob?.cancel()
+        streamSentAtMillis = clock.nowMillis()
+        streamAnswer = ""
         streamJob = scope.launch {
             val thisJob = coroutineContext.job
             var answer = ""
@@ -130,7 +142,9 @@ class ChatLogic(
                     when (claudeEvent) {
                         is ClaudeEvent.Text -> {
                             answer += claudeEvent.piece
-                            show(Screen.Answering(answer))
+                            streamAnswer = answer
+                            // Blank text (say, blank lines before a skill runs) would be a black screen.
+                            if (answer.isNotBlank()) show(Screen.Answering(answer))
                         }
                         ClaudeEvent.Finished -> {
                             ended = true
@@ -165,7 +179,7 @@ class ChatLogic(
 
     /** Any failure after some text keeps that text on screen as a cut-off Answer. */
     private fun failureScreen(reason: ClaudeFailure, partialAnswer: String): Screen = when {
-        partialAnswer.isNotEmpty() -> Screen.CutOff(partialAnswer)
+        partialAnswer.isNotBlank() -> Screen.CutOff(partialAnswer)
         else -> Screen.Error(
             when (reason) {
                 ClaudeFailure.NO_NETWORK -> ErrorReason.NO_NETWORK
@@ -175,6 +189,19 @@ class ChatLogic(
                 ClaudeFailure.CLAUDE_ERROR, ClaudeFailure.BROKEN_STREAM -> ErrorReason.CLAUDE_ERROR
             },
         )
+    }
+
+    /**
+     * The 90 s cap is a delay(), which pauses while the CPU sleeps, and keepalives hold the
+     * connection open. So on every look at the app, end a stream that is past the cap by the
+     * Clock. Returns true if it ended one.
+     */
+    private fun endStaleStream(): Boolean {
+        if (!isStreaming() || clock.nowMillis() - streamSentAtMillis < TOTAL_CAP_MILLIS) return false
+        streamJob?.cancel()
+        streamJob = null
+        endStream(failureScreen(ClaudeFailure.TOO_SLOW, streamAnswer))
+        return true
     }
 
     /** Shows how the stream ended; an end that lands while hidden waits to be seen. */

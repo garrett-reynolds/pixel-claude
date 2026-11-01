@@ -39,7 +39,9 @@ class ChatLogicTest {
 
     private class Fixture(testScope: TestScope) {
         val claude = FakeClaude()
-        val chat = ChatLogic(claude, { testScope.testScheduler.currentTime }, testScope.backgroundScope)
+        /** Real time that passed while the CPU slept: the clock counts it, delay() does not. */
+        var sleptMillis = 0L
+        val chat = ChatLogic(claude, { testScope.testScheduler.currentTime + sleptMillis }, testScope.backgroundScope)
         val screen get() = chat.state.value.screen
     }
 
@@ -843,5 +845,78 @@ class ChatLogicTest {
         f.chat.onEvent(AppShown)
         runCurrent()
         assertEquals(Screen.Listening, f.screen)
+    }
+
+    // ---- Black screen (#43) ----
+
+    @Test
+    fun whitespace_only_text_keeps_Waiting_on_screen() = runTest {
+        val f = Fixture(this)
+        send(f, "Record that I had water")
+        f.claude.events.send(ClaudeEvent.Text("\n\n"))
+        runCurrent()
+        assertEquals(Screen.Waiting("Record that I had water"), f.screen)
+        f.claude.events.send(ClaudeEvent.Text("Saved."))
+        runCurrent()
+        assertEquals(Screen.Answering("\n\nSaved."), f.screen)
+    }
+
+    @Test
+    fun a_failure_after_only_whitespace_shows_the_Error_not_a_blank_CutOff() = runTest {
+        val f = Fixture(this)
+        send(f, "Hi")
+        f.claude.events.send(ClaudeEvent.Text("  \n"))
+        f.claude.events.send(ClaudeEvent.Failed(ClaudeFailure.BROKEN_STREAM))
+        runCurrent()
+        assertEquals(Screen.Error(ErrorReason.CLAUDE_ERROR), f.screen)
+    }
+
+    @Test
+    fun reopening_after_90_seconds_of_real_time_ends_a_stuck_stream_with_TOO_SLOW() = runTest {
+        val f = Fixture(this)
+        send(f, "Hi")
+        f.claude.events.send(ClaudeEvent.Text("\n\n"))
+        runCurrent()
+        f.chat.onEvent(AppHidden)
+        f.sleptMillis = 120_000 // wrist down: the CPU slept, so the delay() cap did not run
+        f.chat.onEvent(AppOpened())
+        runCurrent()
+        assertEquals(Screen.Error(ErrorReason.TOO_SLOW), f.screen)
+        assertEquals(1, f.claude.cancelledStreams)
+    }
+
+    @Test
+    fun coming_back_into_view_after_90_seconds_of_real_time_cuts_off_the_partial_Answer() = runTest {
+        val f = Fixture(this)
+        send(f, "Hi")
+        f.claude.events.send(ClaudeEvent.Text("Hello"))
+        runCurrent()
+        f.chat.onEvent(AppHidden)
+        f.sleptMillis = 95_000
+        f.chat.onEvent(AppShown)
+        runCurrent()
+        assertEquals(Screen.CutOff("Hello"), f.screen)
+    }
+
+    @Test
+    fun a_tap_after_90_seconds_of_real_time_ends_a_stuck_stream() = runTest {
+        val f = Fixture(this)
+        send(f, "Hi")
+        f.sleptMillis = 91_000
+        f.chat.onEvent(Tap)
+        runCurrent()
+        assertEquals(Screen.Error(ErrorReason.TOO_SLOW), f.screen)
+    }
+
+    @Test
+    fun reopening_within_90_seconds_keeps_the_stream_going() = runTest {
+        val f = Fixture(this)
+        send(f, "Hi")
+        f.chat.onEvent(AppHidden)
+        f.sleptMillis = 60_000
+        f.chat.onEvent(AppOpened())
+        runCurrent()
+        assertEquals(Screen.Waiting("Hi"), f.screen)
+        assertEquals(0, f.claude.cancelledStreams)
     }
 }
