@@ -22,6 +22,8 @@ On-watch checks (2026-10-05), new `hermes-app` build installed: a normal Questio
 
 ## Next
 
+0. #43 black screen after a "record" Question. Fix on `hermes-app` (d92ebfb, abd4ba0), installed on the watch 2026-11-01 16:34. A "record" Question passed after the install, but the bug did not show before it either. Close #43 after some days of use with no black screen. If it comes back: do not reboot the watch; read logcat tag `PixelClaude`.
+1a. Code review of `hermes-app` (2026-11-01) left 3 points: 400/403/404/429 show "Claude error." (#36 named only 5xx); the #33 body still says the app sends a system message; a long-press on an Answer screen is lost if the finger drifts (the list takes it). Decide each before the merge.
 1. Remaining on-watch checks, one at a time: Hermes stopped gives `Hermes unreachable.` (#36); wrong key gives `Wrong Hermes key.` (#36, needs a build with a bad key); a bad Notion token gives `Not saved: Notion error.` (#37). Then close #35 to #38.
 2. Delete the test rows in Notion. Tasks: Water the plants (2), Renew the library books, Book a haircut, Email Sam about the quote, Buy dog food. Quick Check-in: apple, glass of water, and protein bar and a coffee if those were only tests.
 3. Paste the skill edits from `deploy/hermes/claude-ai-edits/` into claude.ai.

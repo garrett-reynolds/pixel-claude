@@ -169,3 +169,19 @@ skill fired 1 time in 3 even without the app rule. The app now sends no system m
 `platform_hints.api_server.append` on the VPS holds the short-reply rule and names the skill to load
 for "new task" and "add to my log". Laptop and watch tests then passed: tasks, check-ins, short
 answers, Follow-ups.
+
+## 2026-11-01 The 90 s cap is also checked by the clock
+
+The cap was only a `delay()`, which pauses while the CPU sleeps, and Hermes keepalives stop the read
+timeout. So a stuck stream could outlive 90 s of real time, and reopening the app went back to the
+same screen (#43). Opening, showing or tapping the app now ends a stream past 90 s by
+`elapsedRealtime` with "Took too long." The `delay()` stays for the awake case. Blank text also no
+longer replaces "Thinking…". Ruled out for now: a foreground service or alarm to fire the cap while
+asleep; nothing is on screen then, so the check on the next look is enough.
+
+## 2026-11-01 Console keys `hermes-vps` and `pixel-watch` left to expire
+
+Both had a Nov 4, 2026 end date. Neither is in use: Hermes on the VPS authenticates with
+`ANTHROPIC_TOKEN` (an `sk-ant-oat01-` sign-in token, not a Console key), and `pixel-watch` was only
+in `config/claude.local.properties` for the old direct build. Gaz deletes both. The sign-in token's
+end date cannot be read from the VPS.
