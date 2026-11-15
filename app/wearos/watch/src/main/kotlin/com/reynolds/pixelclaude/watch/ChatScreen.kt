@@ -90,7 +90,9 @@ private fun ListeningScreen(onEvent: (ChatEvent) -> Unit, claimRecognizerLaunch:
     }
     LaunchedEffect(Unit) {
         // The guard lives in the ViewModel: it survives rotation but not process death.
-        if (!claimRecognizerLaunch()) return@LaunchedEffect
+        val claimed = claimRecognizerLaunch()
+        android.util.Log.i("PixelClaude", "[DEBUG-t44] ListeningScreen effect, claimed=$claimed")
+        if (!claimed) return@LaunchedEffect
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_PROMPT, "Ask Claude")

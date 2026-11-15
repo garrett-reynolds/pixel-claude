@@ -61,6 +61,10 @@ class MainActivity : ComponentActivity() {
 
     /** Fast start (extra set) and the app icon (no extra) show an unseen end, else Listening; turns are kept. */
     private fun openApp(intent: Intent?) {
+        android.util.Log.i(
+            "PixelClaude",
+            "[DEBUG-t44] openApp startVoice=${intent?.getBooleanExtra(EXTRA_START_VOICE, false)} screen=${viewModel.state.value.screen}",
+        )
         viewModel.onEvent(AppOpened(startVoice = intent?.getBooleanExtra(EXTRA_START_VOICE, false) == true))
     }
 
