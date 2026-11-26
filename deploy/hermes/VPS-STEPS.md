@@ -1,5 +1,9 @@
 # VPS steps: Notion plugin, the check-in skill and the tasks skill (GitHub #37, #38)
 
+> **Replaced 2026-11-25.** Notion is off. The watch now saves tasks to the Brain Wrangler:
+> see `BRAIN-WRANGLER-STEPS.md`. This file stays as the record of the 2026-10-05 setup; its
+> hardening steps (7, 8) still apply.
+
 You (Gaz) do these by hand. Nothing here has been run. Host: `ubuntu@158.69.214.54`.
 Hermes home on the VPS is `~/.hermes` (default `HERMES_HOME`, `hermes_constants.py:57`).
 Repo files are in `C:\Users\garrett.reynolds\Projects\Personal\Electronics\Pixel Claude\deploy\hermes\`

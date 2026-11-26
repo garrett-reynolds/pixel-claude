@@ -79,7 +79,7 @@ skills:
 Why each line:
 
 - `platform_toolsets.api_server`: watch requests get skills and web only. `no_mcp` turns MCP off.
-  `watch_notion` is added later, in `VPS-STEPS.md` step 6.
+  `watch_tasks` is added later, in `BRAIN-WRANGLER-STEPS.md` (it replaced `watch_notion` on 2026-11-25).
 - `display.platforms.api_server.interim_assistant_messages`: Hermes reads
   `display.platforms.<platform>.<key>` first (`gateway/display_config.py:3`), and the API server
   checks this exact setting (`gateway/platforms/api_server.py:2404`). Off means no "Fetching…" lines
@@ -111,7 +111,7 @@ description (`agent/skill_utils.py:822`), so the routing is stated here. No quot
 text: `config set` parses the value as YAML.
 
 ```bash
-hermes config set platform_hints.api_server.append 'Every reply shows on a small watch screen. For a normal question, answer in 1 to 3 short sentences and at most 50 words, even when the topic is broad. Never use lists or numbered steps. A message that contains new task, or a voice variant of it, means load the notion-tasks-intake skill and follow it. A message that contains add to my log, or starts with log, means load the notion-quick-checkin-intake skill and follow it. Never ask a question before you load the skill. When a skill applies, follow its reply format exactly.'
+hermes config set platform_hints.api_server.append 'Every reply shows on a small watch screen. For a normal question, answer in 1 to 3 short sentences and at most 50 words, even when the topic is broad. Never use lists or numbered steps. A message that contains new task, or a voice variant of it, means load the watch-tasks-intake skill and follow it. A message that contains add to my log, or starts with log, and holds no new task, means reply with the one sentence Check-ins are off for now. Never ask a question before you load the skill. When a skill applies, follow its reply format exactly.'
 grep -n -A2 '^platform_hints:' ~/.hermes/config.yaml
 ```
 

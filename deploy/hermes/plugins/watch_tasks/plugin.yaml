@@ -1,0 +1,9 @@
+name: watch_tasks
+version: 0.1.0
+description: "Saves Pixel Watch tasks to the Brain Wrangler (tasks.brainbutbetter.com), title only. One tool. Key from BRAIN_WRANGLER_WATCH_KEY."
+author: Garrett Reynolds
+kind: standalone
+requires_env:
+  - BRAIN_WRANGLER_WATCH_KEY
+provides_tools:
+  - watch_tasks_add
