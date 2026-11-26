@@ -110,15 +110,19 @@ grep -n -E '^\s*- watch_' ~/.hermes/config.yaml
 grep -n -A5 '^  api_server:' ~/.hermes/config.yaml | tail -6
 ```
 
-What the two commands do (traced in `hermes_cli/plugins_cmd.py:889`, `_toggle_plugin_toolset`,
-on the VPS, 2026-11-25): `disable` removes `watch_notion` from **every** `platform_toolsets`
-list; `enable` appends `watch_tasks` to the **end** of every list. Disable first: it reads the
-plugin's toolset name from `~/.hermes/plugins/watch_notion`, so that folder must still exist.
+What happened on the real run (2026-11-25): `plugins.enabled` became `watch_tasks` and
+`plugins.disabled` became `watch_notion`. The `platform_toolsets` lists did **not** change. The
+toggle (`hermes_cli/plugins_cmd.py:889`) finds the toolset name only through the tool registry
+(`_get_plugin_toolset_key`, `:853`), and the CLI had neither plugin's tools loaded. So swap the
+`api_server:` entry by hand, at the line number the `grep` shows for `- watch_notion`:
 
-Expected result: `plugins.enabled` lists `watch_tasks` and not `watch_notion`. The `api_server:`
-list holds `skills`, `web`, `no_mcp`, `watch_tasks` (this order is fine). If `no_mcp` is gone,
-add it back with `nano ~/.hermes/config.yaml` (on 2026-10-05 a `config set` save dropped it).
-Do not use the `hermes tools` picker: a save drops `no_mcp`.
+```bash
+sed -i '<line>s/^    - watch_notion$/    - watch_tasks/' ~/.hermes/config.yaml
+grep -n -A5 '^  api_server:' ~/.hermes/config.yaml | tail -6
+```
+
+Expected: `skills`, `web`, `watch_tasks`, `no_mcp`. Do not use the `hermes tools` picker: a save
+drops `no_mcp`.
 
 When both lists are right, remove the old plugin folder:
 
