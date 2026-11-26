@@ -74,25 +74,27 @@ The first count must print `1`, the second `0`.
 
 ## 5. Swap the plugin and the skill (laptop, then VPS)
 
-**PowerShell (laptop)**, from this folder:
+**Git Bash (laptop).** One login. The `id_ed25519` key needs no PIN or key touch. Git Bash,
+not PowerShell 5.1: PowerShell 5.1 can break binary data in a pipe.
 
-```powershell
-ssh ovh-vps "mkdir -p ~/.hermes/plugins/watch_tasks ~/staging-skills"
-scp plugins\watch_tasks\__init__.py plugins\watch_tasks\plugin.yaml ovh-vps:~/.hermes/plugins/watch_tasks/
-scp -r skills\productivity\watch-tasks-intake ovh-vps:~/staging-skills/
+```bash
+cd /c/Users/garrett.reynolds/Projects/Personal/pixel-claude/.claude/worktrees/hermes-deploy/deploy/hermes && tar --exclude=__pycache__ -cf - plugins/watch_tasks skills/productivity/watch-tasks-intake | ssh -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519 ovh-vps 'mkdir -p ~/staging-bw && tar -xf - -C ~/staging-bw && find ~/staging-bw -type f'
 ```
 
+It must list 3 files: `plugin.yaml`, `__init__.py`, `SKILL.md`.
+
 **VPS.** The skill folder stays root-owned and read-only to the Hermes user (see
-`VPS-STEPS.md` step 8 for why).
+`VPS-STEPS.md` step 8 for why). `sudo` on the VPS needs no password.
 
 ```bash
 S=/home/ubuntu/.hermes/skills/productivity
-sudo cp -r ~/staging-skills/watch-tasks-intake $S/
+cp -r ~/staging-bw/plugins/watch_tasks ~/.hermes/plugins/
+sudo cp -r ~/staging-bw/skills/productivity/watch-tasks-intake $S/
 sudo chown -R root:root $S/watch-tasks-intake
 sudo find $S/watch-tasks-intake -type d -exec chmod 755 {} +
 sudo find $S/watch-tasks-intake -type f -exec chmod 644 {} +
 sudo rm -r $S/notion-tasks-intake $S/notion-quick-checkin-intake
-rm -r ~/staging-skills
+rm -r ~/staging-bw
 ls -l $S/watch-tasks-intake ~/.hermes/plugins
 ```
 
@@ -108,9 +110,14 @@ grep -n -E '^\s*- watch_' ~/.hermes/config.yaml
 grep -n -A5 '^  api_server:' ~/.hermes/config.yaml | tail -6
 ```
 
-`plugins.enabled` must list `watch_tasks` and not `watch_notion`. The `platform_toolsets`
-`api_server:` list must be exactly `skills`, `web`, `watch_tasks`, `no_mcp`. If `no_mcp` is
-gone or `watch_tasks` is missing there, fix the list with `nano ~/.hermes/config.yaml`.
+What the two commands do (traced in `hermes_cli/plugins_cmd.py:889`, `_toggle_plugin_toolset`,
+on the VPS, 2026-11-25): `disable` removes `watch_notion` from **every** `platform_toolsets`
+list; `enable` appends `watch_tasks` to the **end** of every list. Disable first: it reads the
+plugin's toolset name from `~/.hermes/plugins/watch_notion`, so that folder must still exist.
+
+Expected result: `plugins.enabled` lists `watch_tasks` and not `watch_notion`. The `api_server:`
+list holds `skills`, `web`, `no_mcp`, `watch_tasks` (this order is fine). If `no_mcp` is gone,
+add it back with `nano ~/.hermes/config.yaml` (on 2026-10-05 a `config set` save dropped it).
 Do not use the `hermes tools` picker: a save drops `no_mcp`.
 
 When both lists are right, remove the old plugin folder:
@@ -121,9 +128,16 @@ rm -r ~/.hermes/plugins/watch_notion
 
 ## 7. Change the watch reply rule (VPS)
 
-Run the `hermes config set platform_hints.api_server.append ...` line from
-`API-SERVER-STEPS.md` step 3. It now names `watch-tasks-intake` and answers a check-in with
-`Check-ins are off for now.`
+The same line is in `API-SERVER-STEPS.md` step 3. No quotes or colons inside the text:
+`config set` parses it as YAML.
+
+```bash
+hermes config set platform_hints.api_server.append 'Every reply shows on a small watch screen. For a normal question, answer in 1 to 3 short sentences and at most 50 words, even when the topic is broad. Never use lists or numbered steps. A message that contains new task, or a voice variant of it, means load the watch-tasks-intake skill and follow it. A message that contains add to my log, or starts with log, and holds no new task, means reply with the one sentence Check-ins are off for now. Never ask a question before you load the skill. When a skill applies, follow its reply format exactly.'
+grep -n -A2 '^platform_hints:' ~/.hermes/config.yaml | cut -c1-200
+grep -n -A5 '^  api_server:' ~/.hermes/config.yaml | tail -6
+```
+
+The second `grep` checks that `no_mcp` is still in the `api_server:` list after the save.
 
 ## 8. Restart and test
 
