@@ -185,3 +185,16 @@ Both had a Nov 4, 2026 end date. Neither is in use: Hermes on the VPS authentica
 `ANTHROPIC_TOKEN` (an `sk-ant-oat01-` sign-in token, not a Console key), and `pixel-watch` was only
 in `config/claude.local.properties` for the old direct build. Gaz deletes both. The sign-in token's
 end date cannot be read from the VPS.
+
+## 2026-11-25 Watch tasks go to the Brain Wrangler; check-ins off for now
+
+Notion was turned off on 2026-11-18. Gaz's task list is now the Brain Wrangler
+(`tasks.brainbutbetter.com`). Hermes stays the middleman: it cleans the spoken words and splits
+several tasks. A new Hermes plugin `watch_tasks` posts each task to a new Brain Wrangler route,
+`POST /api/watch/task` (branch `watch/task-route` in that repo), with its own watch key. The task is
+title only: the Brain Wrangler saves it Unsorted, and its own sort sets group, project and dates.
+Ruled out: Hermes using the Brain Wrangler's MCP connector (an OAuth sign-in that needs a person,
+and far more tools than the watch needs), and reusing the triage key (making a new triage key
+deletes the old one, so the two would knock each other out). Check-ins have no home in the Brain
+Wrangler, so they are off: "add to my log" gets "Check-ins are off for now." Gaz wants them back
+later.
