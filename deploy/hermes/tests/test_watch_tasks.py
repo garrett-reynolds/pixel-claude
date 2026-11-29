@@ -41,7 +41,12 @@ def server():
         def do_POST(self):
             raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
             body = json.loads(raw)
-            fake.requests.append({"path": self.path, "auth": self.headers.get("Authorization"), "body": body})
+            fake.requests.append({
+                "path": self.path,
+                "auth": self.headers.get("Authorization"),
+                "agent": self.headers.get("User-Agent"),
+                "body": body,
+            })
             status, data = fake.reply(body)
             payload = json.dumps(data).encode()
             self.send_response(status)
@@ -71,6 +76,8 @@ def test_add_sends_title_and_key_to_the_watch_route(server):
     [request] = server.requests
     assert request["path"] == "/api/watch/task"
     assert request["auth"] == "Bearer " + KEY
+    # Cloudflare refuses the default Python-urllib client name with 403 (error code 1010).
+    assert request["agent"] == "hermes-watch-tasks/0.1"
     assert set(request["body"]) == {"request_id", "title"}
     assert request["body"]["title"] == "Call the dentist"
     assert request["body"]["request_id"].startswith("watch-")

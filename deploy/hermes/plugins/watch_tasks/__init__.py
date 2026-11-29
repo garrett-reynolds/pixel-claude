@@ -41,6 +41,9 @@ ROUTE = "/api/watch/task"
 KEY_ENV = "BRAIN_WRANGLER_WATCH_KEY"
 REQUEST_TIMEOUT_SECONDS = 20
 MAX_TITLE = 10000
+# Cloudflare in front of the Brain Wrangler refuses the default "Python-urllib/3.x" client name
+# with HTTP 403, "error code: 1010" (seen 2026-11-26). A named client gets through.
+USER_AGENT = "hermes-watch-tasks/0.1"
 
 Transport = Callable[[str, dict, bytes], tuple[int, bytes]]
 
@@ -82,7 +85,11 @@ class BrainWranglerClient:
         key = self._key_provider()
         if not key:
             raise TaskSaveError(f"{KEY_ENV} is not set")
-        headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+        headers = {
+            "Authorization": f"Bearer {key}",
+            "Content-Type": "application/json",
+            "User-Agent": USER_AGENT,
+        }
         body = json.dumps({"request_id": self._new_id(), "title": title}).encode("utf-8")
         url = self._base_url + ROUTE
         for attempt in (1, 2):
