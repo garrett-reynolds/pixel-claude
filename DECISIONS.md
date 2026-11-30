@@ -198,3 +198,10 @@ and far more tools than the watch needs), and reusing the triage key (making a n
 deletes the old one, so the two would knock each other out). Check-ins have no home in the Brain
 Wrangler, so they are off: "add to my log" gets "Check-ins are off for now." Gaz wants them back
 later.
+
+## 2026-11-29 The watch plugin names itself to Cloudflare
+
+Cloudflare in front of `tasks.brainbutbetter.com` refused the plugin's default `Python-urllib`
+client name with 403 "error code: 1010", so every watch task failed from the first use on
+2026-11-26. The plugin now sends `User-Agent: hermes-watch-tasks/0.1`. Not chosen: a Cloudflare rule
+that lets Python clients in, because it would open the site to every script, not only the watch.
